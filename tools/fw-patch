@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# EarCam: die Änderungen am Taixin-SDK als Patch nach src/firmware/patches/ schreiben.
+#
+#   tools/fw-patch
+#
+# src/firmware/patches/opentxw81x-earcam-fw.patch  alle Änderungen in extern/OpenTXW81X
+# Neue Dateien kommen mit (git add -N), Build-Reste (*.o, *.d, *.O) nicht. tools/fw spielt den Patch auf
+# einem frischen Stand wieder ein.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SDK="$ROOT/extern/OpenTXW81X"
+OUT="$ROOT/src/firmware/patches/opentxw81x-earcam-fw.patch"
+NEW=(sdk/lib/bus/iic/sensor/sensor_bf20a6.c)
+
+mkdir -p "$(dirname "$OUT")"
+git -C "$SDK" add -N "${NEW[@]}"
+git -C "$SDK" diff > "$OUT"
+git -C "$SDK" reset -q -- "${NEW[@]}"
+echo "$(basename "$OUT"): $(grep -c '^diff --git' "$OUT") Dateien"
+grep '^diff --git' "$OUT" | sed 's/^diff --git a\//  /; s/ b\/.*//'

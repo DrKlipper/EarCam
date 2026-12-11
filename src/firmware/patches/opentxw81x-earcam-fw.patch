@@ -1,0 +1,1074 @@
+diff --git a/project/Makefile b/project/Makefile
+index eb82d42..12d6be1 100644
+--- a/project/Makefile
++++ b/project/Makefile
+@@ -14,7 +14,7 @@ all: application
+ APP_BIN_NAME ?= OpenTXW81X
+ APP_VERSION ?= 1.0.0
+ 
+-#SRC_C += main.c
++SRC_C += main.c   # EarCam firmware: Taixin's sample application, extended through its weak hooks
+ SRC_C += ../csky/csi_kernel/rhino/adapter/csi_rhino.c
+ SRC_C += ../csky/csi_kernel/rhino/arch/csky/cpu_impl.c
+ SRC_C += ../csky/csi_kernel/rhino/arch/csky/csky_sched.c
+@@ -429,6 +429,7 @@ SRC_C += ../sdk/lib/bus/iic/sensor/sensor_ov7660.c
+ SRC_C += ../sdk/lib/bus/iic/sensor/sensor_hi704.c
+ SRC_C += ../sdk/lib/bus/iic/sensor/sensor_sp0828.c
+ SRC_C += ../sdk/lib/bus/iic/sensor/sensor_sp0a20.c
++SRC_C += ../sdk/lib/bus/iic/sensor/sensor_bf20a6.c
+ SRC_C += ../sdk/lib/bus/iic/gsensor/da280.c
+ SRC_C += ../sdk/lib/bus/iic/gsensor/qma7981.c
+ SRC_C += ../sdk/lib/bus/iic/gsensor/sc7a20.c
+@@ -1451,7 +1452,8 @@ INCLUDES +=  -I. -I../ -I../csky/configs -I../csky/csi_core/include -I../csky/cs
+ INCLUDES += -I../sdk/include/lib/net/lwip/include
+ LDFLAGS += -lm -lwifi_wpa3 -llmac_dsleep -llmac -lcore -lsysctrl -lSHA -lxspi -lFLASH -lUSB -laudio -lble -lnetutils -lcommon -lopenssl -losal -latcmd -lllm
+ 
+-include ../../../platforms/TXW81X/OpenBeken.mk
++# EarCam firmware: our application (src/firmware/app.mk) instead of OpenBeken
++include $(EARCAM_APP_MK)
+ SRC_O = $(patsubst %.c,%.o,$(SRC_C))
+ SRC_SO += $(patsubst %.S,%.O,$(SRC_S))
+ 
+diff --git a/project/device.c b/project/device.c
+index 40ea3be..831d26b 100644
+--- a/project/device.c
++++ b/project/device.c
+@@ -547,7 +547,13 @@ void device_init(void)
+     spi_nor_attach(&flash0, HG_FLASH0_DEVID);
+ 
+ //    hgi2c_v1_attach(HG_I2C0_DEVID, &iic0);
++#if defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE
++    // EarCam: SPI1 and I2C1 are the same block (SPI1_BASE == IIC1_BASE). The otoscope uses it as I2C1 for
++    // its g-sensor on PA4/PA5, like its stock firmware (dev_get(HG_I2C1_DEVID) in g_sensor_init).
++    hgi2c_v1_attach(HG_I2C1_DEVID, &iic1);
++#else
+     hgspi_v3_attach(HG_SPI1_DEVID, &spi1);
++#endif
+     hgi2c_v1_attach(HG_I2C2_DEVID, &iic2);
+ //    hgi2c_attach(HG_I2C3_DEVID, &iic3);
+ 
+diff --git a/project/main.c b/project/main.c
+index e9409a0..66c3d35 100644
+--- a/project/main.c
++++ b/project/main.c
+@@ -631,6 +631,14 @@ __init static void sys_wifi_init()
+     lparam.rxbuf      = (uint32_t)rxbuf;
+     lparam.rxbuf_size = WIFI_RX_BUFF_SIZE;
+     ops = lmac_bgn_init(&lparam);
++#ifdef EARCAM_FW
++    // EarCam firmware: from debug level 3 on liblmac prints the Wi-Fi session keys (PTK/GTK) on every connect;
++    // src/firmware/main/wifi.c sets 2 (statistics every 5 s) or 0 (quiet), as chosen on the web page
++    {
++        void earcam_lmac_ready(void *ops);
++        earcam_lmac_ready(ops);
++    }
++#endif
+ #ifdef CONFIG_SLEEP
+ 	void *bgn_dsleep_init(void *ops);
+     bgn_dsleep_init(ops);
+@@ -1166,6 +1174,14 @@ void hardware_init(uint8 vcam)
+ static int32 main_loop(struct os_work *work)
+ {
+     static int8 print_interval = 0;
++#ifdef EARCAM_FW
++    // EarCam firmware: no heap print every second, the status line (src/firmware/main/board.c) shows it. And no
++    // sys_dhcpc_check(): with the STA address 0.0.0.0 until the lease it would restart the DHCP client every
++    // second and cut off every exchange that takes longer; lwIP repeats by itself, and main.c restarts DHCP on
++    // every new connection anyway.
++    os_run_work_delay(&main_wk, 1000);
++    return 0;
++#endif
+     sys_dhcpc_check();
+     if (print_interval++ >= 5) {
+         uint32 sysheap_freesize(struct sys_heap *heap);
+@@ -1216,6 +1232,13 @@ static int32 main_loop(struct os_work *work)
+ #ifndef SPEED_TEST_DEMO
+ int main(void)
+ {
++#ifdef EARCAM_FW
++    {   // EarCam firmware: power self-hold first (src/firmware/main/app.c); until then the camera only runs
++        // while the button is held, and after a reset the supply would otherwise drop
++        void earcam_early_init(void);
++        earcam_early_init();
++    }
++#endif
+     uint32 sysheap_freesize(struct sys_heap *heap);
+     os_printf("freemem:%d\r\n",sysheap_freesize(&sram_heap));
+ 	#ifdef PSRAM_HEAP
+@@ -1273,6 +1296,12 @@ int main(void)
+     sys_event_take(SYS_EVENT(SYS_EVENT_NETWORK, 0), sysevt_network_event, 0);
+     sys_event_take(SYS_EVENT(SYS_EVENT_LTE, 0), sysevt_lte_event, 0);
+     sys_event_take(SYS_EVENT(SYS_EVENT_BLE, 0), sysevt_ble_event, 0);
++#ifdef EARCAM_FW
++    {   // EarCam firmware: our Wi-Fi and network event handler (src/firmware/main/wifi.c), before Wi-Fi starts
++        void earcam_sysevents_init(void);
++        earcam_sysevents_init();
++    }
++#endif
+     //sys_atcmd_init();
+     sys_wifi_init();
+     // enter wifi test mode
+diff --git a/project/project_config.h b/project/project_config.h
+index eaec121..d95da4c 100644
+--- a/project/project_config.h
++++ b/project/project_config.h
+@@ -33,7 +33,7 @@
+ /*************************************************************************************************** */
+ 
+ /**********************************************音频相关********************************************* */
+-#define AUDIO_EN                        1
++#define AUDIO_EN                        0           // EarCam firmware: no microphone
+ #define AUDIO_DAC_EN                    0
+ /************************************************************************************************** */
+ 
+@@ -84,7 +84,7 @@
+ #define WIFI_ACS_SCAN_TIME              150         //每个信道的扫描时间，单位ms
+ #define WIFI_MAX_PS_CNT                 30           //底层为休眠sta缓存的帧最大数量。0代表sta休眠由umac全程管理，底层不缓存
+ #define CHANNEL_DEFAULT                 0
+-#define SSID_DEFAULT                    "HG-WIFI_"
++#define SSID_DEFAULT                    "EarWaxoscope_"   // EarCam firmware (setup AP name + MAC)
+ #define WIFI_TX_DUTY_CYCLE              80         //tx发送占空比，单位是%，范围是0~100
+ #define WIFI_SSID_FILTER_EN             0           //是否使能SSID过滤功能。使能后，只有隐藏SSID和指定SSID的beacon才会上传
+ #define WIFI_PREVENT_PS_MODE_EN         1           //是否尽可能的阻止sta进入休眠
+@@ -104,8 +104,21 @@
+ /***********************************************IO配置,需要用到的IO配置需要在这里配置 **************************************/
+ 
+ //串口配置
+-#define PIN_UART0_TX PC_7
+-#define PIN_UART0_RX PC_6
++// EarCam: the otoscope's log pad "DP" is PC6, as in its stock firmware (UART0 TX on PC6, 921600 baud).
++// OpenTXW81X had TX on PC7, which the programmer adapter does not listen to.
++#define PIN_UART0_TX PC_6
++#define PIN_UART0_RX PC_7
++
++// EarCam: TXW816 otoscope board (power self-hold PA3, LED ring PC4+PC5, buttons PA13, battery ADC PA1),
++// see docs/protokoll.md sections 16, 20 and 22. The board code itself is in src/firmware/main/board.c.
++#define EARCAM_OTOSCOPE 1
++
++// EarCam: I2C1 to the g-sensor (MiraMEMS DA2xx at 0x27), as in the stock firmware (docs section 20)
++#define PIN_IIC1_SCL PA_4
++#define PIN_IIC1_SDA PA_5
++
++// EarCam firmware: send a host name with DHCP ("earwaxoscope", shown in the router's device list)
++#define LWIP_NETIF_HOSTNAME 1
+ 
+ //AT命令使用哪个串口
+ #define ATCMD_UARTDEV       HG_UART0_DEVID
+@@ -200,6 +213,7 @@
+ #define DEV_SENSOR_HI704            1
+ #define DEV_SENSOR_SP0828           1
+ #define DEV_SENSOR_SP0A20           1
++#define DEV_SENSOR_BF20A6           1   // EarCam: TXW816 otoscope
+ 
+ /*********************************************************************************************************************** */
+ 
+diff --git a/project/syscfg.h b/project/syscfg.h
+index eabe8d9..63dab08 100644
+--- a/project/syscfg.h
++++ b/project/syscfg.h
+@@ -3,7 +3,15 @@
+ 
+ #include "lib/umac/ieee80211.h"
+ 
++#ifdef EARCAM_FW
++// EarCam firmware: our settings (home network, picture settings) are appended to the SDK's system
++// configuration, see src/firmware/main/earcam_cfg.h. The own version number makes the firmware ignore records of
++// the stock firmware or the SDK sample (both 0x0103, but with a different layout) instead of misreading them.
++#include "earcam_cfg.h"
++#define CFG_VERSION_NUM  0xEC01
++#else
+ #define CFG_VERSION_NUM  0x0103
++#endif
+ 
+ enum WIFI_WORK_MODE {
+     WIFI_MODE_NONE = 0,
+@@ -53,6 +61,9 @@ struct sys_config {
+     uint8  ble_pair_status;
+     uint8  net_pair_switch;
+     uint8  station_channel;
++#ifdef EARCAM_FW
++    struct earcam_flash_cfg earcam;   // must stay the last member
++#endif
+ };
+ 
+ extern struct sys_config sys_cfgs;
+diff --git a/sdk/app/dns_eloop/dns_eloop.c b/sdk/app/dns_eloop/dns_eloop.c
+index 24eb5e4..7ced708 100644
+--- a/sdk/app/dns_eloop/dns_eloop.c
++++ b/sdk/app/dns_eloop/dns_eloop.c
+@@ -58,6 +58,49 @@ static void dns_query_refuse(struct sockaddr_in *addr, uint8 *data, uint32 len)
+     //dns_dbg("dns query refused - %s:%d\r\n", inet_ntoa(addr->sin_addr), ntohs(addr->sin_port));
+ }
+ 
++#ifdef EARCAM_FW
++// EarCam firmware: in the setup Wi-Fi answer every A query with our own address. Phones and laptops then
++// find their "connectivity check" page on the camera, get redirected (src/firmware/main/httpd.c) and open the
++// setup page by themselves. Other query types get an empty answer without error.
++static void dns_query_answer(struct sockaddr_in *addr, uint8 *data, uint32 len)
++{
++    struct dns_hdr *hdr = (struct dns_hdr *)data;
++    uint32 q = 12, end;
++    uint16 qtype;
++    while (q < len && data[q] != 0) {              // QNAME: length-prefixed labels up to a zero byte
++        if (data[q] & 0xC0) {                       // compression in a query: not expected
++            dns_query_refuse(addr, data, len);
++            return;
++        }
++        q += data[q] + 1;
++    }
++    end = q + 5;                                    // zero byte, QTYPE, QCLASS
++    if (end > len || ntohs(hdr->numquestions) != 1) {
++        dns_query_refuse(addr, data, len);
++        return;
++    }
++    qtype = (uint16)((data[q + 1] << 8) | data[q + 2]);
++    hdr->flags1 |= DNS_FLAG1_RESPONSE;
++    hdr->flags2 = 0x80;                             // recursion available, no error
++    hdr->numanswers = 0;
++    hdr->numauthrr = 0;
++    hdr->numextrarr = 0;                            // an EDNS record after the question is dropped
++    if (qtype == 1 && end + 16 <= DNS_RECVBUF_SIZE) {
++        uint8 *a = data + end;
++        uint32 ip = dns->netif->ip_addr.addr;      // network byte order
++        a[0] = 0xC0; a[1] = 0x0C;                   // name: pointer to the question
++        a[2] = 0; a[3] = 1;                         // type A
++        a[4] = 0; a[5] = 1;                         // class IN
++        a[6] = 0; a[7] = 0; a[8] = 0; a[9] = 10;    // TTL 10 s: nothing sticks after the setup
++        a[10] = 0; a[11] = 4;
++        os_memcpy(a + 12, &ip, 4);
++        hdr->numanswers = htons(1);
++        end += 16;
++    }
++    sendto(dns->sock, data, end, 0, (const struct sockaddr *)addr, sizeof(struct sockaddr));
++}
++#endif
++
+ static void dns_task_eloop(void *ei, void *d)
+ {
+     int32 ret = 0;
+@@ -71,7 +114,11 @@ static void dns_task_eloop(void *ei, void *d)
+         hdr = (struct dns_hdr *)dns->recvbuf;
+         // 最少dns_hdr + dns_query = 12 + 4
+         if (hdr->numquestions > 0 && ret >= (12 + 4)) {
++#ifdef EARCAM_FW
++            dns_query_answer(&addr, dns->recvbuf, ret);
++#else
+             dns_query_refuse(&addr, dns->recvbuf, ret);
++#endif
+         }
+     }
+ }
+diff --git a/sdk/app/spook/frame.c b/sdk/app/spook/frame.c
+index 58bac54..7ecf021 100644
+--- a/sdk/app/spook/frame.c
++++ b/sdk/app/spook/frame.c
+@@ -48,6 +48,9 @@
+ 
+ 
+ #include "stream_frame.h"
++#ifdef EARCAM_FW
++#include "earcam_spook.h"   // EarCam firmware: still picture (src/firmware/main/stream.c)
++#endif
+ //默认先申请一个图传空间
+ unsigned int live_buf_cache[SPOOK_CACHE_BUF_LEN/4];
+ 
+@@ -252,6 +255,10 @@ void spook_send_thread_stream(struct rtsp_priv *r)
+ 	int cnt_num = 0;
+ 	uint32_t time_for_count;
+ 	uint32_t time = 0;
++#ifdef EARCAM_FW
++	uint32_t resend_ms = 0;
++	earcam_resending = 0;   // the previous task may have ended in the middle of one
++#endif
+ 
+ 	time_for_count = os_jiffies();
+ 	uint8_t *scan_data;
+@@ -273,6 +280,25 @@ void spook_send_thread_stream(struct rtsp_priv *r)
+ 		}
+ 
+ 		get_f 	= 	GET_FRAME(s);
++#ifdef EARCAM_FW
++		// EarCam: while a still picture is held (src/firmware/main/stream.c), the live frames are dropped and the still
++		// picture is sent again 5 times a second instead, with a timestamp of its own - so the viewers keep getting
++		// data and keep their connection. It has its own reference during the send; its nodes stay (see rtp-jpeg.c).
++		if (earcam_frozen_active())
++		{
++			if (get_f)
++			{
++				DEL_JPG_FRAME(get_f);
++				get_f = NULL;
++			}
++			if ((uint32_t)os_jiffies() - resend_ms >= 200)
++			{
++				get_f = earcam_frozen_ref();
++				resend_ms = os_jiffies();
++				earcam_resending = get_f != NULL;
++			}
++		}
++#endif
+ 		if (get_f)
+ 		{
+ 				jpeg = ex->jf;//ex->slave_cur->f;
+@@ -289,6 +315,10 @@ void spook_send_thread_stream(struct rtsp_priv *r)
+ 				else
+ 				{
+ 					_os_printf("%s err:%d\t%X\n",__FUNCTION__,__LINE__,(int)scan_data);
++#ifdef EARCAM_FW
++					DEL_JPG_FRAME(get_f);   // EarCam: the frame would otherwise never be freed
++					earcam_resending = 0;
++#endif
+ 					continue;
+ 				}
+ 				jpeg->d = (void*)scan_buf;
+@@ -309,6 +339,10 @@ void spook_send_thread_stream(struct rtsp_priv *r)
+ 				jpeg->format = FORMAT_JPEG;
+ 
+ 				jpeg->timestamp = GET_DATA_TIMESTAMP(get_f);
++#ifdef EARCAM_FW
++				if (earcam_resending)
++					jpeg->timestamp = os_jiffies();   // the same clock; the old time would look like a frame from the past
++#endif
+ 				//_os_printf("jpeg time:%d\n",jpeg->timestamp);
+ 				/*
+ 				* callback: get_back_frame( struct frame *f, void *d )
+@@ -317,6 +351,9 @@ void spook_send_thread_stream(struct rtsp_priv *r)
+ 				//_os_printf("#");
+ 				//_os_printf("ex:%X\tf:%X\n",ex,ex->f);
+ 				ex->f( jpeg, ex->d );
++#ifdef EARCAM_FW
++				earcam_resending = 0;
++#endif
+ 		}
+ 
+ 		if(get_f)
+diff --git a/sdk/app/spook/live.c b/sdk/app/spook/live.c
+index d267f49..c668ec3 100644
+--- a/sdk/app/spook/live.c
++++ b/sdk/app/spook/live.c
+@@ -50,15 +50,36 @@ void live_rtsp_creat(struct rtsp_source *source,void *priv)
+ 			#endif
+ 		#endif
+ 
+-		#if AUDIO_EN == 1
++		// EarCam: no audio track - the otoscope has no microphone, and the empty track (sample rate 0, so every
++		// RTP timestamp is 0) left players without a reference clock ("no reference clock" in VLC)
++		#if AUDIO_EN == 1 && !(defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE)
+ 		res = creat_stream(r,R_RTP_JPEG,R_RTP_AUDIO);
+ 		#else
++#ifdef EARCAM_FW
++		res = r->priv ? creat_stream(r,R_RTP_JPEG,NULL) : 1;   // no producer: the undo below and the retry in rtsp_setup
++#else
+ 		res = creat_stream(r,R_RTP_JPEG,NULL);
++#endif
+ 		#endif
+ 		if(!res)
+ 		{
+ 			OS_TASK_INIT("live_rtsp", &source->handle, rtsp_live_thread, r, OS_TASK_PRIORITY_NORMAL, 1024);
+ 		}
++#ifdef EARCAM_FW
++		// EarCam: without its task nothing would ever close the streams opened above, and the JPEG encoder would run
++		// for good (R_RTP_JPEG cannot be opened for a moment after a release, while the old stream still waits for
++		// its garbage collection). Undo it all; rtsp_setup() then answers 404 and the client tries again.
++		if(!source->handle.hdl)
++		{
++			os_printf("%s: no live task (streams %d), undone\n", __FUNCTION__, (int)res);
++			if(!res)
++				destory_stream(r);
++			if(r->priv)
++				close_stream((stream*)r->priv);
++			os_free(source->priv);
++			source->priv = NULL;
++		}
++#endif
+ 	}
+ 	else
+ 	{
+@@ -167,7 +188,7 @@ void live_rtsp_init(const rtp_name *rtsp)
+ 	source = rtsp_start_block();
+ 	live_set_path( rtsp->path, source );
+ 	set_video_track( (char*)rtsp->jpg_name, source );
+-	#if AUDIO_EN == 1
++	#if AUDIO_EN == 1 && !(defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE)
+ 	set_audio_track( (char*)rtsp->audio_name, source );
+ 	#endif
+ 	register_live_fn(source,live_rtsp_creat,live_rtsp_destory);
+diff --git a/sdk/app/spook/rtp-jpeg.c b/sdk/app/spook/rtp-jpeg.c
+index f6544da..9be3768 100644
+--- a/sdk/app/spook/rtp-jpeg.c
++++ b/sdk/app/spook/rtp-jpeg.c
+@@ -38,6 +38,9 @@
+ #include "session.h"
+ //#include "common.h"
+ #include "csi_kernel.h"
++#ifdef EARCAM_FW
++#include "earcam_spook.h"   // EarCam firmware: viewer and frame statistics (src/firmware/main/stream.c)
++#endif
+ #include "osal/string.h"
+ #include "utlist.h"
+ #include "stream_frame.h"
+@@ -659,6 +662,9 @@ continue_send:
+ 			//节点没有发送完成,继续回去发送
+ 			goto continue_send;
+ 		}
++#ifdef EARCAM_FW
++		if (!earcam_resending)   // EarCam: a still picture sent again keeps its nodes (src/firmware/main/stream.c owns them)
++#endif
+ 		DEL_JPEG_NODE(get_f,el);
+ 
+ 	}
+@@ -671,9 +677,15 @@ continue_send:
+ 		head = search(head,track,(void*)&ep);
+ 		if(ep)
+ 		{
++#ifdef EARCAM_FW
++			earcam_rtsp_frame( ep, ep->sendEnable );   // still 1: the whole frame reached this viewer
++#endif
+ 			ep->sendEnable = 1;
+ 		}
+ 	}
++#ifdef EARCAM_FW
++	earcam_rtsp_frame_done();
++#endif
+ 
+ 	return 0;
+ }
+diff --git a/sdk/app/spook/rtp.c b/sdk/app/spook/rtp.c
+index 8541737..10635c5 100644
+--- a/sdk/app/spook/rtp.c
++++ b/sdk/app/spook/rtp.c
+@@ -28,6 +28,10 @@
+ #include <frame.h>
+ #include <rtp.h>
+ #include "spook_config.h"
++#include "sys_config.h"   // EarCam: project_config.h (EARCAM_OTOSCOPE)
++#ifdef EARCAM_FW
++#include "earcam_spook.h"   // EarCam firmware: viewer and frame statistics (src/firmware/main/stream.c)
++#endif
+ //#include <linux/linux_mutex.h>
+ #include "lwip/api.h"
+ #include <csi_kernel.h>
+@@ -64,6 +68,9 @@ struct rtp_endpoint *new_rtp_endpoint( int payload )
+ 	gettimeofday( &ep->last_rtcp_recv, NULL );
+ 	ep->trans_type = 0;
+ 	ep->rtcp_send_timestamp = 0;
++#ifdef EARCAM_FW
++	ep->sendEnable = 1;   // EarCam: was never set, so heap garbage decided whether a viewer's first frame went out
++#endif
+ 	return ep; 
+ }
+ 
+@@ -79,6 +86,9 @@ void close_rtp_socket( void *ei, void *d )
+ //socket的关闭会通过eloop内部去关闭,这样就不存在有异步操作的问题了(移除对应事件和关闭socket)
+ void del_rtp_endpoint( struct rtp_endpoint *ep )
+ {
++#ifdef EARCAM_FW
++	earcam_rtsp_gone( ep );
++#endif
+ 	switch( ep->trans_type )
+ 	{
+ 	case RTP_TRANS_UDP:
+@@ -116,6 +126,9 @@ static void udp_rtp_read( void *ei, void *d )
+ 	{ 
+ 		/* some SIP phones don't send RTCP */
+ 		gettimeofday( &ep->last_rtcp_recv, NULL );
++#ifdef EARCAM_FW
++		earcam_rtsp_alive( ep, 0 );
++#endif
+ 		return;
+ 	} else if( ret < 0 )
+ 		spook_log( SL_VERBOSE, "error on UDP RTP socket: %s",
+@@ -159,6 +172,9 @@ static void udp_rtcp_read( void *ei, void *d )
+ 		}
+ #endif		
+ 		gettimeofday( &ep->last_rtcp_recv, NULL );
++#ifdef EARCAM_FW
++		earcam_rtsp_alive( ep, 1 );
++#endif
+ 		return;
+ 	} else if( ret < 0 )
+ 		spook_log( SL_VERBOSE, "error on UDP RTCP socket: %s",
+@@ -205,10 +221,24 @@ int new_rtcp_send( struct rtp_endpoint *ep, void *d )/*RFC3550*/
+ 	//ep->last_timestamp = ( ep->start_timestamp + timestamp )& 0xFFFFFFFF;
+ 
+ 	ep->rtcp_send_timestamp = os_jiffies();
++#if defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE
++	// EarCam: a sender report must give wall clock and RTP time of the SAME instant (RFC 3550, 6.4.1).
++	// The original used gettimeofday() (system time) for the one and the capture time of the last sent
++	// frame (ep->last_timestamp) for the other; the gap varies with the Wi-Fi delay, so every report moved
++	// the players' clock ("no reference clock", "PCR is called too late" in VLC). Both now come from
++	// os_jiffies() at this moment, the clock the frames are stamped with (set_stream_data_time(...,
++	// os_jiffies()) in video_app.c), with the video RTP rate of 90 kHz (90 ticks per ms).
++	uint64 now_ms = os_jiffies();
++	uint32 rtp_now = ep->start_timestamp + (uint32)(now_ms * 90);
++	ntp_sec = (uint32)(now_ms / 1000) + 0x83AA7E80;
++	ntp_usec = (uint32)((((uint64)(now_ms % 1000)) << 32) / 1000);   // NTP fraction of a second
++	(void)now;
++#else
+ 	gettimeofday( &now, NULL );
+ 
+ 	ntp_sec = now.tv_sec + 0x83AA7E80;
+ 	ntp_usec = (double)( (double)now.tv_usec * (double)0x4000000 ) / 15625.0;
++#endif
+ 	
+ 	/*spook_log( SL_DEBUG, "ssrc=%u, ntp_sec=%u, ntp_usec=%u last_timestamp=%u packet_count=%d octet_count=%d",
+ 			x->ssrc, ntp_sec, ntp_usec, x->last_timestamp, x->packet_count, x->octet_count );*/
+@@ -219,7 +249,11 @@ int new_rtcp_send( struct rtp_endpoint *ep, void *d )/*RFC3550*/
+ 	PUT_32( buf + 4, ep->ssrc );
+ 	PUT_32( buf + 8, ntp_sec );
+ 	PUT_32( buf + 12, ntp_usec );
++#if defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE
++	PUT_32( buf + 16, rtp_now );
++#else
+ 	PUT_32( buf + 16, ep->last_timestamp);//ep->rtcp_send_timestamp*per_ms_incr+ep->start_timestamp );
++#endif
+ 	PUT_32( buf + 20, ep->packet_count );
+ 	PUT_32( buf + 24, ep->octet_count );
+ 	buf[28] = ( 2 << 6 ) | 1; // version; source count = 1
+@@ -508,6 +542,9 @@ int send_rtp_packet_more( struct rtp_endpoint *ep, unsigned char *sendbuf, int s
+ {
+ 	int res = -1;
+ 	res = fd_send_data(ep->trans.udp.rtp_fd,sendbuf,sendLen,times);
++#ifdef EARCAM_FW
++	if( res == 0 ) earcam_rtsp_sent( ep, sendLen );
++#endif
+ 	//有一次发送失败,则这张图片不完整,设置标志位,等待下一张图
+ 	if(res != 0)
+ 	{
+diff --git a/sdk/app/spook/rtsp.c b/sdk/app/spook/rtsp.c
+index d289585..6bd5b23 100644
+--- a/sdk/app/spook/rtsp.c
++++ b/sdk/app/spook/rtsp.c
+@@ -31,6 +31,9 @@
+ #include <log.h>
+ #include <frame.h>
+ #include <stream.h>
++#ifdef EARCAM_FW
++#include "earcam_spook.h"   // EarCam firmware: viewer and frame statistics (src/firmware/main/stream.c)
++#endif
+ #include <pmsg.h>
+ #include <rtp.h>
+ //#include "common.h"
+@@ -350,6 +353,9 @@ static int rtsp_udp_setup( struct session *s, int track,
+ 	if( connect_udp_endpoint( s->ep[track], req->conn->client_addr.sin_addr,
+ 				cport, &server_port ) < 0 )
+ 		return -1;
++#ifdef EARCAM_FW
++	earcam_rtsp_setup( s->ep[track], req->conn->client_addr.sin_addr.s_addr, cport );
++#endif
+ 
+ 	spook_log( SL_VERBOSE, "our port is %d, client port is %d",
+ 			server_port, cport );
+@@ -480,6 +486,22 @@ static int handle_SETUP( struct req *req )
+ 		return 0;
+ 	}
+ 
++#ifdef EARCAM_FW
++	// EarCam: refuse RTP over TCP (disabled below) before s->setup() starts the live task and the JPEG encoder;
++	// refused afterwards, the teardown left the source without a session and nothing stopped the encoder again
++	// (same for a UDP transport without a usable client_port, which rtsp_udp_setup() refuses as well)
++	{
++		char *cp = strstr( t, "client_port" ), *cend = NULL;
++		int udp = ( ! strncasecmp( t, "RTP/AVP", 7 ) && t[7] != '/' ) || ! strncasecmp( t, "RTP/AVP/UDP", 11 );
++		if( udp && cp && cp[11] == '=' ) strtol( cp + 12, &cend, 10 );
++		if( ! udp || ! cend || cend == cp + 12 )
++		{
++			rtsp_send_error( req, 461, "Unsupported Transport" );
++			if( ! rs ) s->teardown( s, NULL );
++			return 0;
++		}
++	}
++#endif
+ 	/* callback: live_setup */
+ 	if( s->setup( s, track ) < 0 )
+ 	{
+diff --git a/sdk/app/spook/rtsp_common.c b/sdk/app/spook/rtsp_common.c
+index 21ca732..bd6b0a5 100644
+--- a/sdk/app/spook/rtsp_common.c
++++ b/sdk/app/spook/rtsp_common.c
+@@ -9,6 +9,11 @@
+ #include "osal/string.h"
+ #include "rtsp_common.h"
+ #include "event.h"
++#ifdef EARCAM_FW
++#include "earcam_spook.h"   // EarCam firmware: viewer and frame statistics (src/firmware/main/stream.c)
++#include "osal/sleep.h"
++#include "osal/irq.h"
++#endif
+ 
+ 
+ #ifdef send
+@@ -75,7 +80,49 @@ static int rtsp_setup( struct session *s, int t )
+ 	//线程传入的参数可以通过source中的track查找,不用管t的值,而是看初始化的时候创建多少个track决定,配合创建线程
+ 
+ 
++#ifdef EARCAM_FW
++	// EarCam: check the track before creat() starts the live task and the JPEG encoder; SETUP for a missing
++	// track (track1, there is no audio) used to fail afterwards and leave the encoder running with no session
++	if( ! ls->source->track[t].rtp ) return -1;
++	if( ! ls->linked )   // see rtsp_open
++	{
++		uint32_t flags = disable_irq();
++		ls->next = ls->source->sess_list;
++		ls->prev = NULL;
++		if( ls->next ) ls->next->prev = ls;
++		ls->source->sess_list = ls;
++		ls->linked = 1;
++		enable_irq( flags );
++	}
++#endif
+ 	//线程创建
++#ifdef EARCAM_FW
++	// EarCam: a live task that has just found no session any more (dying) deletes itself; wait for it instead
++	// of attaching to it. Right after that the old streams may still wait for their garbage collection, and
++	// creat() fails (and undoes itself, live.c): try again for up to a quarter of a second.
++	{
++		int tries;
++		for( tries = 0; tries < 10; ++tries )
++		{
++			if( ! ls->source->handle.hdl )
++			{
++				ls->source->dying = 0;
++				if( ls->source->creat )
++					ls->source->creat( ls->source, ls->path );
++				if( ls->source->handle.hdl )
++					break;
++			}
++			else if( ! ls->source->dying )
++			{
++				_os_printf("live thread already run:%X\t%X\n",(int)ls->source->handle.hdl,(int)ls->source);
++				break;
++			}
++			os_sleep_ms( 25 );
++		}
++		if( ! ls->source->handle.hdl || ls->source->dying )
++			return -1;   // answered 404; the client can try again
++	}
++#else
+ 	if(!ls->source->handle.hdl)
+ 	{
+ 		if(ls->source->creat)
+@@ -87,6 +134,7 @@ static int rtsp_setup( struct session *s, int t )
+ 	{
+ 		_os_printf("live thread already run:%X\t%X\n",(int)ls->source->handle.hdl,(int)ls->source);
+ 	}
++#endif
+ 
+ 	if( ! ls->source->track[t].rtp ) return -1;
+ 
+@@ -114,6 +162,9 @@ static void rtsp_play( struct session *s, double *start )
+ 			track->ready = 1;
+ 			//clear_init_done(track->rtp->private);
+ 			if( s->ep[t] ) set_waiting( ls->source->track[t].stream, 1 );
++#ifdef EARCAM_FW
++			if( s->ep[t] ) earcam_rtsp_play( s->ep[t] );
++#endif
+ 	}
+ }
+ 
+@@ -163,9 +214,21 @@ static void rtsp_teardown( struct session *s, struct rtp_endpoint *ep )
+ 	if( remaining == 0 )
+ 	{
+ 		//解锁ls链表
++#ifdef EARCAM_FW
++		uint32_t flags = disable_irq();
++		if( ls->linked )
++		{
++			ls->linked = 0;
++			if( ls->next ) ls->next->prev = ls->prev;
++			if( ls->prev ) ls->prev->next = ls->next;
++			else ls->source->sess_list = ls->next;
++		}
++		enable_irq( flags );
++#else
+ 		if( ls->next ) ls->next->prev = ls->prev;
+ 		if( ls->prev ) ls->prev->next = ls->next;
+ 		else ls->source->sess_list = ls->next;
++#endif
+ 		//启动event将事件移除
+ 		//断开链表后,开启eloop的alarm事件,清除对应的资源
+ 		eloop_add_alarm(os_jiffies(),EVENT_F_ENABLED,rtsp_release_event,(void*)s);
+@@ -178,6 +241,10 @@ static void rtsp_closed( struct session *s, struct rtp_endpoint *ep )
+ 	_os_printf("%s:%d\n",__FUNCTION__,__LINE__);
+ 	struct rtsp_session *ls = (struct rtsp_session *)s->private;
+ 	ls->closed = 1;
++#ifdef EARCAM_FW
++	for( int i = 0; i < MAX_TRACKS; ++i )
++		if( s->ep[i] ) earcam_rtsp_closing( s->ep[i] );
++#endif
+ }
+ 
+ 
+@@ -185,6 +252,21 @@ struct session *rtsp_open( char *path, void *d )
+ {
+ 	struct rtsp_source *source = (struct rtsp_source *)d;
+ 	struct rtsp_session *ls;
++#ifdef EARCAM_FW
++	// EarCam: the live task walks source->sess_list while it sends (rtp-jpeg.c), eloop changes it. DESCRIBE opens a
++	// session here only to make the SDP and frees it a moment later - it must not be in the list at all. A session
++	// is linked in rtsp_setup(), complete, with interrupts off.
++	ls = (struct rtsp_session *)os_zalloc( sizeof( struct rtsp_session ) );
++	if( ! ls )
++		return NULL;
++	ls->sess = new_session();
++	if( ! ls->sess )
++	{
++		os_free( ls );
++		return NULL;
++	}
++	ls->source = source;
++#else
+ 	ls = (struct rtsp_session *)os_malloc( sizeof( struct rtsp_session ) );
+ 	ls->next = source->sess_list;
+ 	if( ls->next ) ls->next->prev = ls;
+@@ -192,6 +274,7 @@ struct session *rtsp_open( char *path, void *d )
+ 	ls->prev = NULL;
+ 	ls->sess = new_session();
+ 	ls->source = source;
++#endif
+ 	ls->playing = 0;
+ 	ls->sess->get_sdp = rtsp_get_sdp;
+ 	ls->sess->setup = rtsp_setup;
+@@ -281,11 +364,37 @@ static void rtsp_frame_end( struct frame *f, void *d ){
+ 	struct rtsp_session *ls;
+ 	struct rtsp_source *source;
+ 
++#ifdef EARCAM_FW
++	// EarCam: a SETUP that failed after creat() (no free UDP socket, for instance) tears its session down on
++	// eloop and leaves the live task and the JPEG encoder running with no session at all - stop them here, in
++	// the live task itself (the webfile source shares the spook stream, so only for our own task). A SETUP
++	// that comes in right now waits until we are gone (rtsp_setup, dying).
++	source = track->source;
++	{
++		uint32_t flags = disable_irq();
++		int orphan = ! source->sess_list && source->release && source->handle.hdl &&
++		             os_task_current() == source->handle.hdl;
++		if( orphan ) source->dying = 1;
++		enable_irq( flags );
++		if( orphan )
++		{
++			if( f ) unref_frame( f );
++			source->release( source );  // deletes this task, does not return
++			return;
++		}
++	}
++#endif
+ 
+ 	for( ls = track->source->sess_list; ls; ls = ls->next )
+ 	{
+ 		source = ls->source;
++#ifdef EARCAM_FW
++		// EarCam: no frames for 1 s (f NULL) ends only sessions that are playing; one that eloop is still setting up
++		// is not touched (eloop sets its track up meanwhile)
++		if( ( ! f && ls->playing ) || ls->closed )
++#else
+ 		if( !f || ls->closed)
++#endif
+ 		{
+ 			/*callback: jpeg_send;ls->sess->ep[track->index], track->rtp->private: out*/
+ 			//track->rtp->send( ls->sess->ep[track->index], track->rtp->private );
+@@ -295,9 +404,23 @@ static void rtsp_frame_end( struct frame *f, void *d ){
+ 			ls = track->source->sess_list;
+ 			if(!ls)
+ 			{
++#ifdef EARCAM_FW
++				// EarCam: a SETUP on eloop may have linked a new session between the teardown and here: keep running
++				// then; otherwise mark us as going, so a SETUP from now on waits instead of attaching to a dying task
++				uint32_t flags = disable_irq();
++				ls = source->sess_list;
++				if(!ls) source->dying = 1;
++				enable_irq(flags);
++				if(ls) continue;
++#endif
+ 				if(f)
+ 				{
++#ifndef EARCAM_FW
++					// EarCam: not this - it takes one reference off every node still linked, and those belong
++					// to the other consumers (our /snap.jpg), whose picture then breaks; unref_frame() frees
++					// all linked nodes anyway once the last holder lets go of the frame
+ 					FREE_JPG_NODE(f->get_f);
++#endif
+ 					unref_frame( f );
+ 				}
+ 				//因为所有的东西被释放,所以就要将线程和资源释放
+diff --git a/sdk/app/spook/rtsp_common.h b/sdk/app/spook/rtsp_common.h
+index 14726d9..1ed6190 100644
+--- a/sdk/app/spook/rtsp_common.h
++++ b/sdk/app/spook/rtsp_common.h
+@@ -25,6 +25,9 @@ struct rtsp_session {
+ 	char path[64];
+ 	int playing;
+ 	int closed;
++#ifdef EARCAM_FW
++	int linked;   // in source->sess_list (only after SETUP succeeded; DESCRIBE's temporary sessions never are)
++#endif
+ };
+ 
+ struct rtsp_track {
+@@ -49,6 +52,9 @@ struct rtsp_source {
+ 	rtsp_release release;
+ 	const rtp_name *jpg_name;
+ 	void *priv;
++#ifdef EARCAM_FW
++	volatile uint8_t dying;   // the live task has found no session any more and is about to delete itself
++#endif
+ };
+ 
+ 
+diff --git a/sdk/app/spook/spook.c b/sdk/app/spook/spook.c
+index 44d70e2..5f0b225 100644
+--- a/sdk/app/spook/spook.c
++++ b/sdk/app/spook/spook.c
+@@ -121,7 +121,11 @@ static void spook_thread(void *d)
+ 	jpeg_init(&live_dvp);
+ 	rtp_audio_init_ret();
+ 	live_rtsp_init(&live_dvp);
++#ifndef EARCAM_FW
++	// EarCam: not on the otoscope (no SD card). It also crashed the camera on a single "DESCRIBE rtsp://<ip>/file"
++	// (strchr without a NULL check in webfile.c) and took node references from the live viewers while it played.
+ 	webfile_rtsp_init(&webfile);
++#endif
+ }
+ 
+ void spook_init(void)
+diff --git a/sdk/app/spook/tcp.c b/sdk/app/spook/tcp.c
+index 759b3ce..81ac9c1 100644
+--- a/sdk/app/spook/tcp.c
++++ b/sdk/app/spook/tcp.c
+@@ -32,6 +32,9 @@
+ #include <stream.h>
+ #include <pmsg.h>
+ #include <rtp.h>
++#ifdef EARCAM_FW
++#include "earcam_spook.h"   // EarCam firmware: viewer and frame statistics (src/firmware/main/stream.c)
++#endif
+ #include "lwip/api.h"
+ //#include "leases.h"
+ //#include "dhcpd.h"
+@@ -259,6 +262,11 @@ static int  handle_request( struct conn *c )
+ 	spook_log( SL_VERBOSE, "client request: '%s' '%s' '%s'",
+ 			req->req->sl.req.method, req->req->sl.req.uri,
+ 			req->req->proto_id );
++#ifdef EARCAM_FW
++	if( c->sess )   // EarCam: an RTSP request (e.g. OPTIONS keep-alive) is a sign of life of the viewer
++		for( int i = 0; i < MAX_TRACKS; ++i )
++			if( c->sess->ep[i] ) earcam_rtsp_alive( c->sess->ep[i], 0 );
++#endif
+ 
+ 	switch( c->proto )
+ 	{
+@@ -530,6 +538,15 @@ static void do_accept( void *ei, void *d )
+ 	#endif
+ 	int keepalive = 1;
+ 	setsockopt(fd, SOL_SOCKET, SO_KEEPALIVE, (void *)&keepalive , sizeof(keepalive));
++#ifdef EARCAM_FW
++	{	// EarCam: notice a viewer that vanished without closing (Wi-Fi off, phone asleep) within a minute
++		// (30 s idle + 3 probes 10 s apart) instead of lwIP's 2 h 11 min; its session ends with the connection
++		int idle = 30, intvl = 10, cnt = 3;
++		setsockopt( fd, IPPROTO_TCP, TCP_KEEPIDLE, &idle, sizeof( idle ) );
++		setsockopt( fd, IPPROTO_TCP, TCP_KEEPINTVL, &intvl, sizeof( intvl ) );
++		setsockopt( fd, IPPROTO_TCP, TCP_KEEPCNT, &cnt, sizeof( cnt ) );
++	}
++#endif
+ 
+ 	c = (struct conn *)malloc( sizeof( struct conn ) );
+ 	_os_printf("%s c:%X\n",__FUNCTION__,(int)c);
+diff --git a/sdk/include/lib/video/dvp/cmos_sensor/csi.h b/sdk/include/lib/video/dvp/cmos_sensor/csi.h
+index 2fd03af..d314baf 100644
+--- a/sdk/include/lib/video/dvp/cmos_sensor/csi.h
++++ b/sdk/include/lib/video/dvp/cmos_sensor/csi.h
+@@ -318,6 +318,11 @@ void vpp_put_psram(uint32 yuvbuf_addr,uint32 s_w,uint32 s_h);
+ #define DEV_SENSOR_SP0A20           (0||CMOS_AUTO_LOAD)
+ #endif
+ 
++// EarCam: BYD BF20A6 (TXW816 otoscope), driver generated from the stock firmware
++#ifndef DEV_SENSOR_BF20A6
++#define DEV_SENSOR_BF20A6           (0||CMOS_AUTO_LOAD)
++#endif
++
+ #if DEV_SENSOR_OV7725
+ extern const _Sensor_Ident_ ov7725_init;
+ extern SENSOR_OP_SECTION const _Sensor_Adpt_ ov7725_cmd;
+@@ -460,4 +465,9 @@ extern const _Sensor_Ident_ sp0a20_init;
+ extern SENSOR_OP_SECTION const _Sensor_Adpt_ sp0a20_cmd;
+ #endif
+ 
++#if DEV_SENSOR_BF20A6
++extern const _Sensor_Ident_ bf20a6_init;
++extern SENSOR_OP_SECTION const _Sensor_Adpt_ bf20a6_cmd;
++#endif
++
+ #endif
+diff --git a/sdk/lib/bus/iic/sensor/sensor_bf20a6.c b/sdk/lib/bus/iic/sensor/sensor_bf20a6.c
+new file mode 100644
+index 0000000..ed533d3
+--- /dev/null
++++ b/sdk/lib/bus/iic/sensor/sensor_bf20a6.c
+@@ -0,0 +1,80 @@
++/*
++ * BF20A6 (BYD, VGA, DVP) for the Taixin TXW81x SDK.
++ *
++ * EarCam: generated by tools/gen_bf20a6.py from the otoscope's stock firmware (hgSDK-v2.5.0.7-25841).
++ * Ident, init table (198 register/value pairs = 396 bytes) and settings come from the stock driver
++ * (YUV, MCLK 24 MHz). Frame size: 640x480 (full VGA): window registers 0x17/0x18 changed from 0x1e/0x96 (480 px, stock) to 0x00/0xa0;
++ * all other registers unchanged.
++ * Orientation: no mirror, no flip (0x4a = 0x00; the stock table sets 0x0c = both).
++ * I2C: write 0xDC / read 0xDD (7-bit 0x6E), ID register 0xFD = 0xA6 (0xFC = 0x20).
++ */
++#include "sys_config.h"
++#include "typesdef.h"
++#include "lib/video/dvp/cmos_sensor/csi.h"
++#include "tx_platform.h"
++#include "list.h"
++#include "dev.h"
++#include "hal/i2c.h"
++
++#if DEV_SENSOR_BF20A6
++
++SENSOR_INIT_SECTION static const unsigned char bf20a6InitTable[CMOS_INIT_LEN]=
++{
++	0xf2,0x01, 0x12,0x20, 0x3a,0x00, 0xe1,0x92, 0xe3,0x02, 0xe0,0x00,
++	0x2a,0x98, 0x2b,0x20, 0xcc,0x02, 0xcd,0x17, 0xc0,0x10, 0xc6,0x1d,
++	0x10,0x35, 0xe2,0x09, 0xe4,0x72, 0xe5,0x22, 0xe6,0x24, 0xe7,0x64,
++	0xe8,0xa2, 0x4a,0x00, 0x00,0x03, 0x1f,0x02, 0x22,0x02, 0x0c,0x31,
++	0x00,0x00, 0x60,0x81, 0x61,0x81, 0xa0,0x08, 0x01,0x1a, 0x02,0x15,
++	0x13,0x08, 0x8a,0x96, 0x8b,0x06, 0x87,0x18, 0x34,0x48, 0x35,0x40,
++	0x36,0x40, 0x71,0x44, 0x72,0x4a, 0x74,0xaa, 0x75,0xa9, 0x78,0x23,
++	0x79,0xa0, 0x7a,0x94, 0x7c,0x97, 0x40,0x30, 0x41,0x30, 0x42,0x28,
++	0x43,0x1f, 0x44,0x1c, 0x45,0x16, 0x46,0x13, 0x47,0x10, 0x48,0x0d,
++	0x49,0x0c, 0x4b,0x0a, 0x4c,0x0b, 0x4e,0x09, 0x4f,0x08, 0x50,0x08,
++	0x5f,0x29, 0x23,0x33, 0xa1,0x10, 0xa2,0x0f, 0xa3,0x35, 0xa4,0x05,
++	0xa5,0x20, 0xa6,0x56, 0xa7,0x18, 0xa8,0x1a, 0xa9,0x12, 0xaa,0x12,
++	0xab,0x16, 0xac,0xb1, 0xba,0x12, 0xbb,0x12, 0xad,0x12, 0xae,0x56,
++	0xaf,0x0a, 0x3b,0x30, 0x3c,0x12, 0x3d,0x22, 0x3e,0x3f, 0x3f,0x28,
++	0xb8,0xc3, 0xb9,0xa3, 0x39,0x47, 0x26,0x15, 0x27,0x19, 0x28,0x12,
++	0x29,0x16, 0xee,0x0d, 0x13,0x05, 0x81,0x20, 0x82,0x40, 0x83,0x30,
++	0x84,0x58, 0x85,0x30, 0x92,0x08, 0x8a,0x96, 0x91,0xff, 0x94,0xf2,
++	0x9a,0x18, 0xf0,0x46, 0x51,0x17, 0x52,0x03, 0x53,0x5f, 0x54,0x47,
++	0x55,0x66, 0x56,0x0f, 0x7e,0x14, 0x57,0x36, 0x58,0x2a, 0x59,0xaa,
++	0x5a,0xa8, 0x5b,0x43, 0x5c,0x10, 0x5d,0x00, 0x7d,0x36, 0x5e,0x10,
++	0xd6,0x80, 0xd5,0x20, 0xb0,0x84, 0xb5,0x08, 0xb1,0x80, 0xb2,0x80,
++	0xb3,0xd0, 0xb4,0xb0, 0x32,0x10, 0xa0,0x09, 0x00,0x03, 0x0b,0x02,
++	0x24,0x68, 0x72,0x4a, 0x74,0xa2, 0x78,0x23, 0x2b,0x20, 0xcc,0x02,
++	0xf0,0x43, 0x8a,0x96, 0x86,0x30, 0x78,0x01, 0x71,0x40, 0xd6,0x88,
++	0x24,0x3a, 0xa5,0x16, 0xb2,0xa8, 0x23,0x00, 0x74,0xa2, 0x24,0x60,
++	0xd6,0x8c, 0x4a,0x00, 0x70,0x0e, 0x17,0x00, 0x18,0xa0, 0x19,0x00,
++	0x1a,0x78, 0x19,0x00, 0x1a,0x78, 0x24,0x6b, 0x6f,0x48, 0xa7,0x18,
++	0xa8,0x1a, 0xa4,0x19, 0xa5,0x1c, 0x28,0x16, 0x29,0x18, 0xa2,0x08,
++	0xa3,0x0a, 0x23,0x33, 0x94,0x12, 0x95,0xf1, 0xb1,0x72, 0xb2,0x80,
++	0xb2,0x6f, 0xa0,0x08, 0x01,0x05, 0x02,0x26, 0xb1,0x77, 0xb2,0xaa,
++	0x34,0x48, 0x35,0x30, 0x36,0x40, 0xa0,0x08, 0x01,0x06, 0x02,0x28,
++	0xa2,0x04, 0xa3,0x06, 0xa4,0x26, 0xa5,0x30, 0xa0,0x09, 0x5f,0x21,
++	0xa1,0x30, 0x24,0x5c, 0x94,0x02, 0xb1,0xb0, 0xb2,0x90, 0x80,0x88,
++	-1,-1};
++
++SENSOR_OP_SECTION const _Sensor_Adpt_ bf20a6_cmd=
++{
++	.typ = 1, //YUV
++	.pixelw = 640,
++	.pixelh= 480,
++	.hsyn = 1,
++	.vsyn = 1,
++	.rduline = 0,
++	.rawwide = 1,
++	.colrarray = 2,//0:_RGRG_ 1:_GRGR_,2:_BGBG_,3:_GBGB_
++	.init = (uint8 *)bf20a6InitTable,
++	.rotate_adapt = {0},
++	.mclk = 24000000,
++	.p_fun_adapt = {NULL,NULL,NULL},
++	.p_xc7016_adapt = {NULL},
++};
++
++const _Sensor_Ident_ bf20a6_init=
++{
++	0xa6,0xdc,0xdd,0x01,0x01,0xfd,
++};
++
++#endif
+diff --git a/sdk/lib/common/string.c b/sdk/lib/common/string.c
+index ac37992..d523707 100644
+--- a/sdk/lib/common/string.c
++++ b/sdk/lib/common/string.c
+@@ -321,6 +321,14 @@ void dump_hex(char *str, uint8 *data, uint32 len, int32 newline)
+ void dump_key(char *str, uint8 *key, uint32 len, uint32 sp)
+ {
+     int32 i = 0;
++#ifdef EARCAM_FW
++    // EarCam firmware: libwifi prints the group key of the home network with this on every WPA2 connect
++    // ("RSN: received GTK in pairwise handshake"); the log goes over Wi-Fi too and is shown in the video
++    if (key && len) {
++        _os_printf("%s<%u bytes hidden>\r\n", str ? str : "", (unsigned)len);
++    }
++    return;
++#endif
+     if (key && len) {
+         if (str) _os_printf("%s", str);
+         for (i = 0; i < len; i++) {
+diff --git a/sdk/lib/video/dvp/cmos_sensor/csi_v2.c b/sdk/lib/video/dvp/cmos_sensor/csi_v2.c
+index 60e97d5..c729cc0 100644
+--- a/sdk/lib/video/dvp/cmos_sensor/csi_v2.c
++++ b/sdk/lib/video/dvp/cmos_sensor/csi_v2.c
+@@ -148,6 +148,9 @@ static const _Sensor_Ident_ *devSensorInitTable[] = {
+ #if DEV_SENSOR_SP0A20
+ 	&sp0a20_init,
+ #endif
++#if DEV_SENSOR_BF20A6
++	&bf20a6_init,
++#endif
+ 
+ 	NULL,
+ };
+@@ -257,6 +260,9 @@ static const _Sensor_Adpt_ *devSensorOPTable[] = {
+ #if DEV_SENSOR_SP0A20
+ 	&sp0a20_cmd,
+ #endif
++#if DEV_SENSOR_BF20A6
++	&bf20a6_cmd,
++#endif
+ 
+ };
+ 
+@@ -366,6 +372,9 @@ static const char *devSensorNameTable[] = {
+ #if DEV_SENSOR_SP0A20
+     "sp0a20",
+ #endif
++#if DEV_SENSOR_BF20A6
++    "bf20a6",
++#endif
+ };
+ 
+ #if IPF_EN
+@@ -1976,8 +1985,15 @@ bool csi_yuv_mode(){
+ 	vpp_set_watermark1_size(vpp_test,48,48);
+ 	vpp_set_watermark1_mode(vpp_test,0);
+ 	vpp_set_water1_rc(vpp_test,0);
+-	
++
++#if defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE
++	// EarCam: the otoscope has DVP data lines D5 and D6 swapped; its stock firmware sets this swap
++	// (dvp ioctl 14 = DVP_IOCTL_CMD_EX_D5_D6 with 1, at 0x18017e58 in its image). Without it bits 5
++	// and 6 of every pixel byte are exchanged: shapes are fine, brightness and colours look posterized.
++	dvp_set_exchange_d5_d6(dvp_test,1);
++#else
+ 	dvp_set_exchange_d5_d6(dvp_test,0);
++#endif
+ 	
+ 	os_printf("csi IRQ init\r\n");
+ 	dvp_request_irq(dvp_test,SII_ISR, (dvp_irq_hdl )&dvp_sip_isr,0);
+diff --git a/sdk/lib/video/dvp/jpeg/jpg_v2.c b/sdk/lib/video/dvp/jpeg/jpg_v2.c
+index dad45fe..a72197c 100644
+--- a/sdk/lib/video/dvp/jpeg/jpg_v2.c
++++ b/sdk/lib/video/dvp/jpeg/jpg_v2.c
+@@ -346,7 +346,13 @@ uint8 jpg_quality_tidy(uint8 jpgnum, uint32 len, uint8 *dqt_index_diff)
+ 	}
+ 	*dqt_index_diff = 1;
+ #elif 1
++#ifdef EARCAM_FW
++	// EarCam: size of a frame the quality controller aims at (src/firmware/main/camera.c, picture quality on the web page)
++	extern volatile uint32 earcam_jpg_target_len;
++	int jpg_len_diff = len - (int)earcam_jpg_target_len;
++#else
+ 	int jpg_len_diff = len - TARGET_JPG_LEN;
++#endif
+ 	int res = jpg_quality_pidCtrl(jpg_len_diff, QUALITY_CTRL_P, QUALITY_CTRL_I, QUALITY_CTRL_D);
+ 	uint8 qt_diff = os_abs(res) % 0x10;
+ 	uint8 qt_index_diff = os_abs(res) / 0x10;

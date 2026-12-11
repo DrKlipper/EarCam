@@ -1,0 +1,1250 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>EarWaxoscope</title>
+<style>
+/* The look: a dark row with the tabs, the chosen tab and its
+   ribbon one light frame, the page deeper, cards on it with a head (teal icon, title, tools right) and a line under it. Status
+   always as a word plus colour. Actions in one place: the ribbon. Its colour tokens as variables (older phones know no light-dark()). */
+:root {
+  color-scheme: light dark;
+  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "JetBrains Mono", Consolas, monospace;
+  --accent: #009688; --accent-hover: #26A69A; --accent-text: #00796B; --accent-line: #009688; --on-accent: #FEFEFE;
+  --bg: #D0D5D6; --surface: #FFFFFF; --surface-2: #F4F4F4; --header: #3B4446; --header-text: #E9ECEC;
+  --tab-on: #F0F2F2; --zone-line: #B3BABC; --line-input: #DBDBDB; --line-box: #BCC2C4; --divider: #EEEEEE;
+  --text: #262E30; --muted: #4F5959; --icon: #5F6868; --disabled: #ACACAC;
+  --btn: #DFDFDF; --btn-hover: #D4D4D4; --row-hover: #F1F1F1; --selected: #BFE1DE;
+  --error: #D32F2F; --error-bg: #FDE8E8; --warn: #C2410C; --warn-bg: #FFF3EB; --success: #2E7D32;
+  --shadow-modal: 0 20px 60px rgb(0 0 0 / .3);
+  /* the ribbon's two-tone icons: lines, faces in shade, light faces; one part in the group's hue */
+  --nt-1: #3B4446; --nt-2: #AEB6B8; --nt-3: #E3E7E8;
+  --blue-line: #1559B7; --blue-face: #2F80ED; --amber-line: #A84A06; --amber-face: #D46F05; --green-line: #1A7431; --green-face: #2FA84F;
+  --violet-line: #6339C2; --violet-face: #8B5CF6; --teal-line: #00695C; --teal-face: #119E8F; --red-line: #B71C1C; --red-face: #E5484D;
+  --rb-hover: #DFE2E2; --rb-line: #D0D5D6;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #00675B; --accent-hover: #008172; --accent-text: #26A69A; --accent-line: #26A69A;
+    --bg: #131315; --surface: #2B2B30; --surface-2: #36363B; --header: #141416;
+    --tab-on: #34343A; --zone-line: #0E0E10; --line-input: #4A4A51; --line-box: #4A4A52; --divider: #4C4C55;
+    --text: #EFEFF0; --muted: #AFB0B3; --icon: #A9A9AE; --disabled: #65656A;
+    --btn: #3E3E45; --btn-hover: #4D4D54; --row-hover: #36363B; --selected: #223C3C;
+    --error: #EF5350; --error-bg: #4D2020; --warn: #FF9F43; --warn-bg: #452A1A; --success: #4CAF50;
+    --nt-1: #ECECEE; --nt-2: #6E6E78; --nt-3: #4C4C55;
+    --blue-line: #A9D3FF; --blue-face: #3D8BEA; --amber-line: #FFD08A; --amber-face: #D27716; --green-line: #A6EBB9; --green-face: #2FA552;
+    --violet-line: #D6C7FF; --violet-face: #9070F5; --teal-line: #9EF0E4; --teal-face: #149A89; --red-line: #FF8A80; --red-face: #E04848;
+    --rb-hover: #45454D; --rb-line: #4C4C54;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 var(--font); }
+button, select, input { font: inherit; color: inherit; }
+svg.i { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.mono { font-family: var(--mono); font-size: 12px; }
+.muted { color: var(--muted); }
+.ok { color: var(--success); } .warn { color: var(--warn); } .bad { color: var(--error); }
+.dot::before { content: "●"; margin-right: 5px; font-size: 10px; vertical-align: 1px; }
+:focus-visible { outline: 2px solid var(--accent-line); outline-offset: 1px; }
+
+.bar { position: sticky; top: 0; z-index: 10; display: flex; align-items: stretch; height: 42px; background: var(--header); color: var(--header-text); }
+.brand { display: flex; align-items: center; gap: 8px; padding: 0 14px; font-weight: 600; font-size: 14px; white-space: nowrap; }
+.brand svg { color: #26A69A; }
+.tabs { display: flex; align-items: flex-end; gap: 2px; padding-left: 6px; overflow-x: auto; scrollbar-width: none; }
+.tab { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 12px; border: 0; border-radius: 6px 6px 0 0; background: transparent; color: #C9CDCD; cursor: pointer; white-space: nowrap; }
+.tab:hover { background: rgb(255 255 255 / .08); }
+.tab[aria-selected="true"] { background: var(--tab-on); color: var(--text); box-shadow: inset 0 2px 0 var(--accent-line); }
+.chips { margin-left: auto; display: flex; align-items: center; gap: 6px; padding: 0 10px; white-space: nowrap; font-size: 12px; }
+.chip { display: flex; align-items: center; gap: 5px; padding: 3px 8px; border-radius: 12px; background: rgb(255 255 255 / .08); }
+.chip.warn { color: #FFB27A; } .chip.bad { color: #FF8A80; }
+
+/* the ribbon, compact: flat on the chosen tab's surface, thin lines between the groups, their
+   names small and grey under them; a button 5 + 24 + 5 + 16 + 4 = 54 px, the name's row 18 px */
+.ribbon { position: sticky; top: 42px; z-index: 9; display: flex; padding: 3px 6px 0; background: var(--tab-on); border-bottom: 1px solid var(--zone-line); overflow-x: auto; scrollbar-width: thin; }
+.ribbon-group { display: grid; flex: none; grid-template-rows: 1fr 18px; padding: 0 3px; border-right: 1px solid var(--rb-line); }
+.ribbon-items { display: flex; align-items: stretch; gap: 2px; }
+.ribbon-cap { padding: 1px 0 3px; color: var(--muted); font-size: 11px; font-weight: 600; line-height: 14px; text-align: center; white-space: nowrap; }
+.rb { position: relative; display: grid; grid-template-rows: 24px 16px; justify-items: center; align-items: end; row-gap: 5px; min-width: 44px;
+  padding: 5px 6px 4px; border: 0; border-radius: 6px; background: none; color: var(--text); font-size: 12px; line-height: 16px; white-space: nowrap; cursor: pointer; }
+.rb:not(:disabled):hover { background: var(--rb-hover); }
+.rb.is-danger:not(:disabled) { color: var(--red-line); }
+.rb:disabled { color: var(--disabled); cursor: default; }
+.rb:disabled .rb-icon { filter: grayscale(1); opacity: .45; }
+.rb[aria-pressed="true"]::after { content: ""; position: absolute; right: 30%; bottom: 0; left: 30%; height: 2px; border-radius: 1px; background: var(--accent-line); }
+.rb select { padding: 0 2px; border: 1px solid var(--line-input); border-radius: 4px; background: var(--surface); font-size: 12px; line-height: 14px; height: 16px; }
+.hue-blue { --h-line: var(--blue-line); --h-face: var(--blue-face); } .hue-amber { --h-line: var(--amber-line); --h-face: var(--amber-face); }
+.hue-green { --h-line: var(--green-line); --h-face: var(--green-face); } .hue-violet { --h-line: var(--violet-line); --h-face: var(--violet-face); }
+.hue-teal { --h-line: var(--teal-line); --h-face: var(--teal-face); } .hue-red, .rb.is-danger { --h-line: var(--red-line); --h-face: var(--red-face); }
+.rb-icon { --ring: var(--tab-on); display: block; overflow: visible; }
+.rb:not(:disabled):hover .rb-icon { --ring: var(--rb-hover); }
+.rb-icon path { stroke-linecap: round; stroke-linejoin: round; }
+.rb-icon .i-f { fill: var(--nt-3); } .rb-icon .i-m { fill: var(--nt-2); } .rb-icon .i-sh { fill: #000; opacity: .22; }
+.rb-icon .i-l { fill: none; stroke: var(--nt-1); stroke-width: 1.5; }
+.rb-icon .is-c.i-f, .rb-icon .is-c.i-m, .i-badge circle { fill: var(--h-face, var(--teal-face)); }
+.rb-icon .is-c.i-l { stroke: var(--h-line, var(--teal-line)); }
+.i-badge circle { stroke: var(--ring); stroke-width: 1.6; }
+.i-badge path { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.i-badge path.is-fill { fill: #fff; stroke: none; }
+.rb-empty { padding: 14px 16px; color: var(--muted); align-self: center; }
+
+main { max-width: 1100px; margin: 0 auto; padding: 14px; display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); align-items: start; }
+main.wide { grid-template-columns: 1fr; }
+/* the picture beside its settings: both fit on the screen, the panel shows one section at a time (no long page) */
+main.bild { max-width: 1500px; }
+.split { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 14px; align-items: start; }
+.side { position: sticky; top: 142px; max-height: calc(100vh - 156px); overflow: auto; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; }
+.side-tabs { display: flex; flex: none; position: sticky; top: 0; z-index: 2; }
+.side-tabs button { display: flex; flex: 1; align-items: center; justify-content: center; gap: 6px; padding: 7px 4px; background: var(--surface); }
+.side-tabs button[aria-pressed="true"] { background: var(--selected); }
+.side-tabs svg.i { width: 16px; height: 16px; }
+.side .note { margin: 0; }
+/* with a picture at 1:1 or smaller, the rest of the width holds all the sections side by side instead of tabs */
+.split.wide { grid-template-columns: calc(var(--pic-px, 640px) + 30px) minmax(0, 1fr); }
+.side.multi { position: static; max-height: none; overflow: visible; display: block; columns: 300px; column-gap: 14px; }
+.side.multi > * { break-inside: avoid; margin: 0 0 14px; }
+.side.multi > .note { column-span: all; margin: 0 0 14px; }
+.card { background: var(--surface); border: 1px solid var(--line-box); border-radius: 8px; min-width: 0; }
+.card.span { grid-column: 1 / -1; }
+.card-head { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-bottom: 1px solid var(--divider); }
+.card-head svg.i { color: var(--accent-text); }
+.card-head h2 { margin: 0; font-size: 14px; font-weight: 600; }
+.card-head .tools { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.card-body { padding: 12px 14px; }
+.facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px 16px; }
+.fact .k { color: var(--muted); font-size: 12px; } .fact .v { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.big { font-size: 28px; font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.btn { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--line-input); border-radius: 6px; background: var(--btn); cursor: pointer; }
+.btn:hover { background: var(--btn-hover); }
+.btn.is-primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.is-primary:hover { background: var(--accent-hover); }
+.btn.is-danger { background: var(--error); border-color: var(--error); color: #fff; }
+.btn.is-small { padding: 4px 7px; }
+.btn:disabled { opacity: .5; cursor: default; }
+.seg { display: inline-flex; border: 1px solid var(--line-input); border-radius: 6px; overflow: hidden; }
+.seg button { padding: 4px 10px; border: 0; background: var(--surface); cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--line-input); }
+.seg button[aria-pressed="true"] { background: var(--selected); color: var(--accent-text); font-weight: 600; }
+input[type=text], input[type=password] { width: 100%; padding: 7px 9px; border: 1px solid var(--line-input); border-radius: 6px; background: var(--surface-2); margin: 3px 0 10px; }
+label.k { display: block; color: var(--muted); font-size: 12px; }
+.note { padding: 9px 12px; border-radius: 6px; background: var(--surface-2); margin: 10px 0 0; }
+.note.is-warn { background: var(--warn-bg); } .note.is-bad { background: var(--error-bg); }
+.note.is-accent { background: var(--accent); color: var(--on-accent); }
+.copy { display: flex; gap: 6px; align-items: center; margin: 3px 0 0; }
+.copy input { flex: 1; margin: 0; font-family: var(--mono); font-size: 12px; }
+.copy .done { color: var(--success); font-size: 12px; white-space: nowrap; }
+.copy .done:empty { display: none; }
+.empty { padding: 18px; text-align: center; color: var(--muted); border: 1px dashed var(--line-box); border-radius: 6px; }
+.pic { position: relative; background: #000; border-radius: 6px; overflow: hidden; aspect-ratio: 4 / 3; display: flex; align-items: center; justify-content: center;
+  width: var(--pic-w, min(100%, calc((100vh - 270px) * 4 / 3))); min-width: min(100%, 320px); margin: 0 auto; max-height: max(240px, calc(100vh - 200px)); }
+@media (max-width: 860px) {
+  .split { grid-template-columns: 1fr; gap: 10px; }
+  .side { position: static; max-height: none; overflow: visible; }
+  .side-tabs { top: auto; }
+}
+.pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pic .still { position: absolute; top: 10px; left: 10px; padding: 3px 9px; border-radius: 12px; background: rgb(0 0 0 / .65); color: #FFD08A; font-size: 12px; font-weight: 600; }
+.pic .over { position: absolute; color: #ccc; font-size: 13px; text-align: center; padding: 10px; }
+.pic.fill { position: fixed; inset: 0; z-index: 30; border-radius: 0; aspect-ratio: auto; width: auto; min-width: 0; max-height: none; margin: 0; }
+.ctl { display: grid; grid-template-columns: 110px 1fr 52px; align-items: center; gap: 8px; margin: 6px 0; }
+.ctl input[type=range] { width: 100%; accent-color: var(--accent); }
+.segctl { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 8px; margin: 6px 0; }
+.segctl .seg { flex-wrap: wrap; justify-self: start; }
+.segctl .seg button { padding: 4px 8px; white-space: nowrap; }
+.ctl .val { text-align: right; font-variant-numeric: tabular-nums; }
+.level { width: 100%; max-width: 200px; aspect-ratio: 1; display: block; margin: 0 auto; }
+.spark { width: 100%; height: 44px; display: block; }
+.spark polyline { fill: none; stroke: var(--accent-line); stroke-width: 1.6; }
+ul.nets { list-style: none; margin: 0 0 12px; padding: 0; border-top: 1px solid var(--divider); max-height: 300px; overflow: auto; }
+ul.nets li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 4px; border-bottom: 1px solid var(--divider); cursor: pointer; }
+ul.nets li:hover { background: var(--row-hover); }
+ul.nets li.x { color: var(--disabled); cursor: default; } ul.nets li.x:hover { background: transparent; }
+ul.nets li .muted { text-align: right; }
+.log { height: calc(100vh - 230px); min-height: 300px; overflow: auto; margin: 0; padding: 10px 12px; background: var(--surface-2); border-radius: 6px; font: 11.5px/1.45 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.log .e { color: var(--error); } .log .w { color: var(--warn); } .log .d { color: var(--muted); } .log .s { color: var(--accent-text); }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 12px; }
+.tile { border: 1px solid var(--line-box); border-radius: 8px; overflow: hidden; background: var(--surface-2); }
+.tile img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: #000; }
+.tile .bar2 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 6px 8px; font-size: 12px; }
+.tile .bar2 .btn.is-small { padding: 3px 6px; }
+.tile .bar2 span { margin-right: auto; color: var(--muted); }
+dialog.low { margin: auto auto 12px; }
+table.api { width: 100%; border-collapse: collapse; }
+table.api th { text-align: left; font-weight: 600; font-size: 12px; color: var(--muted); padding: 6px 8px; border-bottom: 1px solid var(--line-box); }
+table.api td { padding: 7px 8px; border-bottom: 1px solid var(--divider); vertical-align: top; }
+table.api td.m { white-space: nowrap; }
+table.api .verb { display: inline-block; min-width: 38px; padding: 0 5px; border-radius: 4px; font: 600 11px/18px var(--mono); text-align: center; background: var(--selected); color: var(--accent-text); }
+table.api .verb.post { background: var(--warn-bg); color: var(--warn); }
+table.api .ex { margin-top: 4px; }
+dialog { border: 1px solid var(--line-box); border-radius: 8px; padding: 0; background: var(--surface); color: var(--text); box-shadow: var(--shadow-modal); max-width: 420px; width: calc(100% - 32px); }
+dialog:not([open]) { display: none; }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog .d-body { padding: 16px 18px; } dialog h3 { margin: 0 0 6px; font-size: 15px; }
+dialog .d-foot { display: flex; justify-content: space-between; gap: 8px; padding: 10px 18px; border-top: 1px solid var(--divider); }
+@media (max-width: 680px) {
+  .brand span { display: none; }
+  .tab:not([aria-selected="true"]) span { display: none; }
+  .chip span.l { display: none; }
+  main { padding: 10px; gap: 10px; }
+  table.api .d { display: none; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2.5l1.5-2h6l1.5 2H19a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="12.5" r="3.5"/></symbol>
+  <symbol id="i-photo" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><circle cx="9" cy="9" r="1.6"/><path d="m21 15-5-5-8 8M8 21h8"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-mirror" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M8 7 3 12l5 5V7zM16 7l5 5-5 5V7z"/></symbol>
+  <symbol id="i-flip" viewBox="0 0 24 24"><path d="M3 12h18"/><path d="M7 8 12 3l5 5H7zM7 16l5 5 5-5H7z"/></symbol>
+  <symbol id="i-auto" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.7"/><path d="M20 4v4h-4M12 8v4l2.5 2.5"/></symbol>
+  <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V5"/><path d="m6 11 6-6 6 6M5 21h14"/></symbol>
+  <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2V16h5v-.1c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z"/></symbol>
+  <symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9"/><path d="M6.3 6.7a8 8 0 1 0 11.4 0"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v4h4"/></symbol>
+  <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M9 2h6"/></symbol>
+  <symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r=".9"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-setup" viewBox="0 0 24 24"><path d="M5 12.5a7 7 0 0 1 14 0"/><circle cx="12" cy="17" r="1"/><path d="M12 3v3M4.2 6.2l2 2M19.8 6.2l-2 2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-log" viewBox="0 0 24 24"><path d="M4 5h16M4 10h16M4 15h10M4 20h7"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4v16l13-8z"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-clear" viewBox="0 0 24 24"><path d="M5 6h14M5 12h9M5 18h6m10-3-5 5m0-5 5 5"/></symbol>
+  <symbol id="i-signal" viewBox="0 0 24 24"><path d="M4 20v-3M9 20v-7M14 20V9M19 20V4"/></symbol>
+  <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+  <symbol id="i-bat" viewBox="0 0 24 24"><rect x="2" y="7" width="18" height="10" rx="2"/><path d="M22 10.5v3"/></symbol>
+  <symbol id="i-level" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h6M15 12h6"/><circle cx="12" cy="12" r="2"/></symbol>
+  <symbol id="i-stream" viewBox="0 0 24 24"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="m17 10 5-3v10l-5-3"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 6-6 6 6 6M16 6l6 6-6 6"/></symbol>
+</svg>
+
+<header class="bar">
+  <div class="brand"><svg class="i"><use href="#i-cam"/></svg><span>EarWaxoscope</span></div>
+  <nav class="tabs" role="tablist" id="tabs"></nav>
+  <div class="chips" id="chips"></div>
+</header>
+<div class="ribbon" id="ribbon" role="toolbar"></div>
+<main id="page"></main>
+
+<dialog id="dlg"><form method="dialog"><div class="d-body"><h3 id="dlg-t"></h3><div id="dlg-x"></div></div>
+  <div class="d-foot"><button class="btn" value="no" id="dlg-no">Nein</button><button class="btn is-danger" value="yes" id="dlg-yes"></button></div></form></dialog>
+
+<script>
+"use strict";
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+function h(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in attrs || {}) {
+    const v = attrs[k];
+    if (v === false || v == null) continue;
+    if (k === "class") e.className = v;
+    else if (k === "text") e.textContent = v;
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? "" : v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.appendChild(typeof c === "string" ? document.createTextNode(c) : c);
+  return e;
+}
+const NS = "http://www.w3.org/2000/svg";
+function svgEl(tag, attrs) { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; }
+function icon(name) { const s = svgEl("svg", {class: "i"}); s.appendChild(svgEl("use", {href: "#i-" + name})); return s; }
+function clear(e) { while (e.firstChild) e.removeChild(e.firstChild); return e; }
+
+// The ribbon's two-tone icons: layers drawn in order, f a light
+// face, m a face in shade, sh a shadow, l a line; "*" marks the ONE part in the colour of the group; a badge at the lower right.
+// General ones: DISC, ARROW_*, TRAY, EYE, VIEW, BOX, LINED and the icons refresh, restart (power), pause, resume, light, search, trash,
+// clear, download, live; drawings in the same way for the camera's own actions.
+const rbi = (p, badge) => ({badge: badge || "", layers: p.map(([k, d]) => ({kind: k.replace("*", ""), c: k.endsWith("*"), d}))});
+const circ = (cx, cy, r) => `M${cx} ${cy - r}a${r} ${r} 0 1 1 0 ${2 * r}a${r} ${r} 0 1 1 0-${2 * r}z`;
+const BOXP = (x, y, w, hh) => `M${x + 1.5} ${y}h${w - 3}a1.5 1.5 0 0 1 1.5 1.5v${hh - 3}a1.5 1.5 0 0 1-1.5 1.5h-${w - 3}a1.5 1.5 0 0 1-1.5-1.5v-${hh - 3}a1.5 1.5 0 0 1 1.5-1.5z`;
+const DISC = circ(12, 12, 9.2);
+const ARROW_UP = "M12 2.8l4.8 4.8h-3v6.4h-3.6V7.6h-3z", ARROW_DOWN = "M12 15l4.8-4.8h-3V3.5h-3.6v6.7h-3z";
+const TRAY = "M3.5 14.5h4.2l1.6 2.2h5.4l1.6-2.2h4.2V19a1.5 1.5 0 0 1-1.5 1.5h-14A1.5 1.5 0 0 1 3.5 19z";
+const EYE = "M2.5 11.5C4.6 7.4 8 5.2 12 5.2s7.4 2.2 9.5 6.3c-2.1 4.1-5.5 6.3-9.5 6.3s-7.4-2.2-9.5-6.3z";
+const VIEW = "M6 3.5h12A2.5 2.5 0 0 1 20.5 6v12a2.5 2.5 0 0 1-2.5 2.5H6A2.5 2.5 0 0 1 3.5 18V6A2.5 2.5 0 0 1 6 3.5z";
+const BULB = "M12 3a6 6 0 0 0-3.6 10.8c.6.5.9 1.1.9 1.8v.9h5.4v-.9c0-.7.3-1.3.9-1.8A6 6 0 0 0 12 3z";
+const BULB_BASE = "M9.3 16.5h5.4v2.3a1 1 0 0 1-1 1h-3.4a1 1 0 0 1-1-1z";
+const bulb = g => [[g, BULB], ["l", BULB], ["l", "M10.6 12.6 12 10.3l1.4 2.3"], ["m", BULB_BASE], ["l", BULB_BASE + "M9.3 18h5.4"]];
+const CAM = "M4.5 7.5h3l1.6-2.5h5.8l1.6 2.5h3a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18V9a1.5 1.5 0 0 1 1.5-1.5z";
+const BIN = "M6.5 8h11l-1 12.5h-9z";
+const RB = {
+  photo: rbi([["f", CAM], ["l", CAM], ["m*", circ(12, 13, 3.6)], ["l", circ(12, 13, 3.6)], ["l", "M17.6 10.2h.01"]], "down"),
+  preview: rbi([["f", EYE], ["l", EYE], ["m*", circ(12, 11.5, 3.4)], ["l", circ(12, 11.5, 3.4)], ["l", circ(12, 11.5, 1.1)]]),
+  full: rbi([["f", VIEW], ["l", VIEW], ["l*", "M7.5 10.5v-3h3M16.5 10.5v-3h-3M7.5 13.5v3h3M16.5 13.5v3h-3"]]),
+  mirror: rbi([["f", "M10 6.5 3.5 12l6.5 5.5z"], ["l", "M10 6.5 3.5 12l6.5 5.5z"], ["m*", "M14 6.5l6.5 5.5-6.5 5.5z"], ["l*", "M14 6.5l6.5 5.5-6.5 5.5z"], ["l", "M12 3v18"]]),
+  flip: rbi([["f", "M6.5 10 12 3.5l5.5 6.5z"], ["l", "M6.5 10 12 3.5l5.5 6.5z"], ["m*", "M6.5 14l5.5 6.5 5.5-6.5z"], ["l*", "M6.5 14l5.5 6.5 5.5-6.5z"], ["l", "M3 12h18"]]),
+  auto: rbi([["f", DISC], ["l*", "M18 12a6 6 0 0 1-10.4 4.1"], ["l*", "M6 12a6 6 0 0 1 10.4-4.1"], ["l*", "M16.6 5.1v2.9h-2.9M7.4 18.9V16h2.9"]]),
+  up: rbi([["f", DISC], ["l", DISC], ["m*", "M12 6.2l4.4 4.4h-2.7v6.6h-3.4v-6.6H7.6z"], ["l*", "M12 6.2l4.4 4.4h-2.7v6.6h-3.4v-6.6H7.6z"]]),
+  light: rbi([...bulb("f*"), ["l*", "M2.6 9.2h1.8M19.6 9.2h1.8M4.4 3.1l1.3 1.3M19.6 3.1l-1.3 1.3"]]),
+  lightOff: rbi(bulb("f")),
+  still: rbi([["f", VIEW], ["l", VIEW], ["m*", "M8.6 8h2.6v8H8.6zM12.8 8h2.6v8h-2.6z"], ["l*", "M8.6 8h2.6v8H8.6zM12.8 8h2.6v8h-2.6z"]]),
+  wb: rbi([["f", DISC], ["l", DISC], ["m*", "M12 2.8a9.2 9.2 0 0 1 0 18.4z"], ["l*", "M12 2.8a9.2 9.2 0 0 1 0 18.4z"]]),
+  lock: rbi([["f", BOXP(5.5, 10.5, 13, 10)], ["l", BOXP(5.5, 10.5, 13, 10)], ["m*", "M10.2 13.5h3.6v4h-3.6z"], ["l*", "M10.2 13.5h3.6v4h-3.6z"], ["l", "M8 10.5V7.4a4 4 0 0 1 8 0v3.1"]]),
+  timer: rbi([["f", circ(12, 13, 8)], ["l", circ(12, 13, 8)], ["l*", "M12 9v4l2.6 2.6"], ["l", "M9.5 2.8h5M18.3 5.6l1.4 1.4"]]),
+  refresh: rbi([["f", DISC], ["l*", "M18 12a6 6 0 0 1-10.4 4.1"], ["l*", "M6 12a6 6 0 0 1 10.4-4.1"], ["l*", "M16.6 5.1v2.9h-2.9M7.4 18.9V16h2.9"]]),
+  power: rbi([["f", DISC], ["l", DISC], ["l*", "M12 6.6v5.2"], ["l*", "M8.4 8.6a5 5 0 1 0 7.2 0"]]),
+  search: rbi([["f*", circ(10.3, 10.3, 6.3)], ["l", circ(10.3, 10.3, 6.3)], ["l", "M7.3 9.4a3.2 3.2 0 0 1 2.1-2.1"],
+    ["m", "M15.1 13.7l5.6 5.6a1 1 0 0 1 0 1.4 1 1 0 0 1-1.4 0l-5.6-5.6z"], ["l", "M15.1 13.7l5.6 5.6a1 1 0 0 1 0 1.4 1 1 0 0 1-1.4 0l-5.6-5.6z"]]),
+  setup: rbi([["f", BOXP(8, 12.5, 8, 8)], ["l", BOXP(8, 12.5, 8, 8)], ["m*", circ(12, 16.5, 1.6)], ["l*", "M8.2 9a5.4 5.4 0 0 1 7.6 0"], ["l*", "M5.4 6.2a9.4 9.4 0 0 1 13.2 0"]]),
+  trash: rbi([["f*", BIN], ["l", BIN], ["l", "M4.5 8h15M9.5 8V5.5a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1V8M10.2 11v6.5M13.8 11v6.5"]]),
+  pause: rbi([["f", DISC], ["l", DISC], ["m*", "M8.6 7.8h2.4v8.4H8.6zM13 7.8h2.4v8.4H13z"], ["l*", "M8.6 7.8h2.4v8.4H8.6zM13 7.8h2.4v8.4H13z"]]),
+  resume: rbi([["f", DISC], ["l", DISC], ["m*", "M9.6 7.4v9.2l7.1-4.6z"], ["l*", "M9.6 7.4v9.2l7.1-4.6z"]]),
+  clear: rbi([["f", BOXP(3.5, 3.5, 15, 13)], ["l", BOXP(3.5, 3.5, 15, 13)], ["l", "M7 7.5h8M7 10.5h4.5"], ["f", "M10.5 16.5l3-3 4 4-3 3z"],
+    ["m*", "M13.5 13.5l3-3 4 4-3 3z"], ["l", "M10.5 16.5 16.5 10.5l4 4-6 6z"], ["l", "M13.5 13.5l4 4"]]),
+  download: rbi([["f", TRAY], ["l", TRAY], ["m*", ARROW_DOWN], ["l*", ARROW_DOWN]]),
+  bars: rbi([["f", BOXP(3.5, 4.5, 17, 15)], ["m*", "M7.5 4.5h3v15h-3zM13.5 4.5h3v15h-3z"], ["l", BOXP(3.5, 4.5, 17, 15)], ["l", "M7.5 4.5v15M10.5 4.5v15M13.5 4.5v15M16.5 4.5v15"]]),
+  defaults: rbi([["f", DISC], ["l", DISC], ["l*", "M8.2 9.6A4.6 4.6 0 1 1 7.6 13"], ["l*", "M8.2 6.2v3.4h3.4"]]),
+  live: rbi([["m*", circ(12, 12, 1.8)], ["l*", circ(12, 12, 1.8)], ["l", "M8.6 8.6a4.8 4.8 0 0 0 0 6.8M15.4 8.6a4.8 4.8 0 0 1 0 6.8"], ["l", "M5.8 5.8a8.8 8.8 0 0 0 0 12.4M18.2 5.8a8.8 8.8 0 0 1 0 12.4"]]),
+};
+const BADGE = {plus: "M17.5 15v5M15 17.5h5", check: "m15.2 17.7 1.6 1.6 3.1-3.3", down: "M17.5 14.9v5M15.4 17.9l2.1 2.1 2.1-2.1"};
+function rbIcon(name) {
+  const d = RB[name];
+  if (!d) return icon(name);
+  const s = svgEl("svg", {class: "rb-icon", viewBox: "0 0 24 24", width: 24, height: 24, "aria-hidden": "true"});
+  d.layers.forEach(x => s.appendChild(svgEl("path", {class: "i-" + x.kind + (x.c ? " is-c" : ""), d: x.d})));
+  if (d.badge) {
+    const g = svgEl("g", {class: "i-badge"});
+    g.appendChild(svgEl("circle", {cx: 17.5, cy: 17.5, r: 5.6}));
+    g.appendChild(svgEl("path", {d: BADGE[d.badge]}));
+    s.appendChild(g);
+  }
+  return s;
+}
+const fmt = (n, d) => n.toFixed(d).replace(".", ",");
+const delay = ms => new Promise(r => setTimeout(r, ms));
+function dur(s) { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60; return h ? h + " h " + m + " min" : m + " min"; }
+function clock(s) { const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return h + ":" + String(m).padStart(2, "0") + ":" + String(x).padStart(2, "0"); }
+
+// A POST that the browser sent over a spare connection the camera had just closed fails at once, and browsers only repeat GETs
+// by themselves: try once more, with the state of that moment.
+// after ms the request is given up (a camera that restarted in the middle of one never answers; older Safari has no AbortSignal.timeout)
+const giveUp = ms => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; };
+async function post(url, body, ms) {
+  for (let i = 0; i < 2; i++) {
+    let r;
+    try {
+      const b = typeof body == "function" ? body() : (body || "");
+      r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/x-www-form-urlencoded"}, body: b, signal: giveUp(ms || 10000)});
+    } catch (e) {
+      if (i == 0 && e.name != "AbortError") { await delay(300); continue; }   // an aborted one is not repeated: it may have worked
+      return {ok: 0, net: 1, msg: "Keine Antwort von der Kamera – Verbindung prüfen und noch einmal versuchen."};
+    }
+    try { return await r.json(); } catch (e) { return {ok: 0, msg: "Antwort " + r.status}; }
+  }
+}
+let queue = Promise.resolve();   // settings one after another
+const enqueue = fn => (queue = queue.then(fn, fn));
+
+function ask(title, text, action, danger, low) {   // low: at the lower edge, so the picture above stays in sight
+  const d = $("dlg");
+  d.className = low ? "low" : "";
+  $("dlg-yes").className = "btn " + (danger === false ? "is-primary" : "is-danger");
+  $("dlg-t").textContent = title; $("dlg-x").textContent = text; $("dlg-yes").textContent = action;
+  if (!d.showModal) return Promise.resolve(confirm(title + "\n\n" + text));
+  // answered by the buttons themselves; the close event (Esc, or a browser that reports it late) is only the fallback
+  return new Promise(res => {
+    d.onclose = () => res(d.returnValue === "yes");
+    d.oncancel = () => res(false);
+    $("dlg-yes").onclick = () => res(true);
+    $("dlg-no").onclick = () => res(false);
+    d.returnValue = "no"; d.showModal(); $("dlg-no").focus();
+  });
+}
+// over plain http there is no navigator.clipboard (only in a secure context): select and execCommand, with a word on what happened
+function copyText(input, mark) {
+  input.select();
+  input.setSelectionRange(0, input.value.length);   // iOS selects nothing without it
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) {}
+  const show = t => { mark.textContent = t; clearTimeout(mark.t); mark.t = setTimeout(() => { mark.textContent = ""; }, 2500); };
+  if (navigator.clipboard && window.isSecureContext) navigator.clipboard.writeText(input.value).then(() => show("kopiert"), () => show(ok ? "kopiert" : "markiert"));
+  else show(ok ? "kopiert" : "markiert – bitte kopieren");
+}
+function copyRow(value) {
+  const inp = h("input", {type: "text", readonly: true, value: value}), mark = h("span", {class: "done", "aria-live": "polite"});
+  return h("div", {class: "copy"}, inp, h("button", {class: "btn is-small", type: "button", title: "Kopieren", onclick: () => copyText(inp, mark)}, icon("copy")), mark);
+}
+
+// ---------- state ----------
+let S = null, H = null;            // last /api/status, /api/history
+let msg = {};                      // per place: {text, cls}, stays until the next action there
+let restarting = false, restartUp = 0, restartAt = 0;   // restarting: "off" or "reboot" after the click (restartAt: performance.now())
+// The page is redrawn from /api/status every 2 s; not while a slider is dragged or a finger/mouse is down (a click would land on a
+// new element), and settings on their way to the camera stay in pend until the camera has answered, so a poll answered in
+// between does not show (or send) the old values again.
+let dragging = false, pressAt = 0, pressTimer = 0, lastRedraw = 0;
+const pend = {view: {}, img: {}, cam: {}};
+let pendFrozen = null;   // 0/1 on its way to the camera
+addEventListener("pointerdown", () => { clearTimeout(pressTimer); pressAt = Date.now(); }, true);
+const pressEnd = () => { clearTimeout(pressTimer); pressTimer = setTimeout(() => { dragging = false; pressAt = 0; }, 100); };   // after the slider's change event
+addEventListener("pointerup", pressEnd, true);
+// a touch scroll: the browser takes the pointer over (pointercancel) while the finger is still down; that ends a slider drag,
+// the press itself only ends with touchend
+addEventListener("pointercancel", () => { dragging = false; }, true);
+addEventListener("touchend", pressEnd, true);
+addEventListener("touchcancel", pressEnd, true);
+const TABS = [
+  {id: "bild", label: "Bild", icon: "cam"},
+  {id: "fotos", label: "Fotos", icon: "photo"},
+  {id: "geraet", label: "Gerät", icon: "chip"},
+  {id: "wlan", label: "WLAN", icon: "wifi"},
+  {id: "log", label: "Log", icon: "log"},
+  {id: "info", label: "Info", icon: "info"},
+];
+let tab = (location.hash || "#bild").slice(1);
+if (!TABS.some(t => t.id == tab)) tab = "bild";
+const UP = ["+Z", "+Y", "−Z", "−Y"];
+const SEC = ["offen", "WPA2", "nur WPA3 (nicht unterstützt)", "nicht unterstützt"];
+const OBS_OPTS = "fflags=nobuffer flags=low_delay max_delay=0 reorder_queue_size=0 probesize=32 analyzeduration=0";
+const ip = () => S && S.wifi.ip && S.wifi.ip != "0.0.0.0" ? S.wifi.ip : location.hostname;
+
+// ---------- frame: tabs, chips, ribbon ----------
+const tabLabel = x => x.id == "fotos" && gallery.items.length ? x.label + " (" + gallery.items.length + ")" : x.label;
+function renderTabs() {
+  const t = clear($("tabs"));
+  TABS.forEach(x => t.appendChild(h("button", {class: "tab", role: "tab", "aria-selected": String(x.id == tab), title: x.label, "aria-label": x.label, onclick: () => go(x.id)},
+    icon(x.icon), h("span", {text: tabLabel(x)}))));
+  const on = t.querySelector('[aria-selected="true"]');   // a narrow phone scrolls the row: keep the chosen tab in sight
+  if (on && t.scrollWidth > t.clientWidth) t.scrollLeft = Math.max(0, on.offsetLeft - t.offsetLeft + on.offsetWidth - t.clientWidth);
+}
+function go(id, replace) {
+  if (id == tab) return;
+  tab = id;
+  if (location.hash != "#" + id) history[replace ? "replaceState" : "pushState"](null, "", "#" + id);
+  renderTabs(); renderRibbon(); renderPage(); window.scrollTo(0, 0);
+  if (id == "log") logPoll();
+  if (id == "bild") snapNext(0);
+}
+function renderChips() {
+  const c = clear($("chips"));
+  if (!S) { c.textContent = "keine Verbindung"; return; }
+  const b = S.bat_pct;
+  c.appendChild(h("div", {class: "chip" + (S.usb ? "" : b <= 15 ? " bad" : b <= 30 ? " warn" : ""), title: fmt(S.bat / 1000, 2) + " V"},
+    icon("bat"), h("span", {text: S.usb ? "Kabel" : b + " %"})));
+  const w = S.wifi;
+  c.appendChild(h("div", {class: "chip" + (w.mode == "sta" && w.state != "connected" ? " warn" : ""), title: w.mode == "ap" ? w.ssid : w.home},
+    icon("wifi"), h("span", {class: "l", text: w.mode == "ap" ? "Einrichtung" : w.state == "connected" ? w.rssi + " dBm" : "verbindet …"})));
+}
+function ribbonDef() {
+  const v = S ? S.view : {}, w = S ? S.wifi : {};
+  if (tab == "bild") return [
+    {name: "Aufnahme", hue: "teal", items: [
+      {icon: "photo", label: "Foto", tip: "Speichert das aktuelle Bild als JPEG.", act: takePhoto},
+      {icon: "preview", label: "Vorschau", tip: "Das Bild auf dieser Seite laufend neu laden.", pressed: preview.on, act: () => { preview.on = !preview.on; renderRibbon(); redrawPage(); snapNext(0); }},
+      {icon: "full", label: "Vollbild", tip: "Das Bild über den ganzen Bildschirm.", act: fullPicture},
+      {icon: "still", label: "Taste", tip: "Was ein einmaliges Drücken der Kamera-Taste macht. Foto: Die Kamera macht ein Foto, die Seite sammelt es im Reiter „Fotos“. Standbild: hält das Bild an.",
+        select: {value: S ? S.btn_photo : 0, options: [[0, "Taste: Standbild"], [1, "Taste: Foto"]], change: setBtn}},
+      {icon: "still", label: "Standbild", tip: "Bild anhalten, auf der Seite und im Stream (OBS). Auch einmal auf die Taste drücken.", pressed: S && S.frozen, act: () => setFreeze(S && S.frozen ? 0 : 1)},
+    ]},
+    {name: "Bildlage", hue: "amber", items: [
+      {icon: "mirror", label: "Spiegeln", tip: "Spiegelt das Bild waagerecht.", pressed: v.mirror, act: () => setView({mirror: S.view.mirror ? 0 : 1})},
+      {icon: "flip", label: "Kippen", tip: "Spiegelt das Bild senkrecht.", pressed: v.flip, act: () => setView({flip: S.view.flip ? 0 : 1})},
+      {icon: "auto", label: "Automatik", tip: "Dreht das Bild um 180°, wenn die Kamera auf dem Kopf liegt (Lagesensor).", pressed: v.auto, act: () => setView({auto: S.view.auto ? 0 : 1})},
+      {icon: "up", label: "So ist oben", tip: "Kamera so halten, wie das Bild aufrecht sein soll, dann klicken.", act: upHere},
+    ]},
+    {name: "Bildregler", hue: "amber", items: [
+      {icon: "bars", label: "Farbbalken", tip: "Testbild des Sensors, etwa zum Einrichten in OBS. Wird nicht gespeichert.", pressed: S && S.img.testbar, act: () => setImage({testbar: S && S.img.testbar ? 0 : 1})},
+      {icon: "defaults", label: "Standard", tip: "Bildregler und Kamera-Einstellungen zurück auf die Werte der Kamera.", disabled: !(S && (S.img.custom || S.cam && (S.cam.custom || S.cam.ae_lock))), act: () => setImage({reset: 1})},
+      {icon: "wb", label: "Weiß merken", tip: "Kamera auf etwas Weißes richten (Papier) und klicken: Der Weißabgleich wird gemessen und fest eingestellt. Dauert etwa 2 s.", act: wbHere},
+      {icon: "lock", label: "Fixieren", tip: "Belichtung und Verstärkung anhalten: Die Helligkeit bleibt, wie sie gerade ist. Wird nicht gespeichert.", pressed: S && S.cam && S.cam.ae_lock, act: () => setCam({ae_lock: S && S.cam && S.cam.ae_lock ? 0 : 1})},
+    ]},
+    {name: "Licht", hue: "amber", items: [
+      {icon: v.ring ? "light" : "lightOff", label: "LED-Ring", tip: "Licht an der Spitze. Auch zweimal kurz auf die Taste drücken.", pressed: v.ring, act: () => setView({ring: S.view.ring ? 0 : 1})},
+    ]},
+  ];
+  if (tab == "fotos") return [
+    {name: "Aufnahme", hue: "teal", items: [
+      {icon: "photo", label: "Foto machen", tip: "Macht ein Foto vom aktuellen Bild und legt es in die Liste.", act: photoNow},
+    ]},
+    {name: "Liste", hue: "blue", items: [
+      {icon: "download", label: "Alle speichern", tip: "Speichert alle Fotos als Dateien.", disabled: !gallery.items.length, act: saveAll},
+      {icon: "trash", label: "Alle löschen", danger: true, disabled: !gallery.items.length, act: async () => { if (await ask("Alle Fotos löschen?", "Die Fotos in dieser Liste werden gelöscht. Was du gespeichert hast, bleibt auf deinem Gerät.", "Löschen")) clearGallery(); }},
+    ]},
+  ];
+  if (tab == "geraet") return [
+    {name: "Energie", hue: "amber", items: [
+      {icon: "timer", label: "Selbst aus", tip: "Im Akkubetrieb ausschalten, wenn so lange niemand zuschaut (RTSP, diese Seite im Vordergrund, Klicks).",
+        select: {value: S ? S.off_min : 0, options: offOptions(), change: setOffMin}},
+    ]},
+    {name: "Gerät", hue: "green", items: [
+      {icon: "refresh", label: "Neustart", act: () => confirmPost("Kamera neu starten?", "Bild und Verbindung sind etwa 10 s weg.", "Neu starten", "/api/reboot")},
+      {icon: "power", label: "Ausschalten", danger: true, act: () => confirmPost("Kamera ausschalten?", "Einschalten geht danach nur an der Taste. Am Ladekabel bleibt sie an.", "Ausschalten", "/api/off")},
+    ]},
+  ];
+  if (tab == "wlan") return [
+    {name: "Netz", hue: "teal", items: [{icon: "search", label: "Suchen", tip: "Sucht WLANs in der Nähe (etwa 2 s).", disabled: scan.busy, act: doScan}]},
+    {name: "Einrichtung", hue: "violet", items: [
+      {icon: "setup", label: "Einrichtung", tip: "Neu starten ins eigene WLAN „EarWaxoscope_…“. Das Heimnetz bleibt gespeichert.", disabled: w.mode == "ap",
+        act: () => confirmPost("Einrichtungs-WLAN starten?", "Die Kamera startet neu und öffnet ihr eigenes WLAN. Das Heimnetz bleibt gespeichert; nach 5 min ohne Gerät kehrt sie dorthin zurück.", "Neu starten", "/api/setup")},
+      {icon: "trash", label: "Vergessen", danger: true, disabled: !w.home, tip: "Löscht das gespeicherte Heimnetz samt Passwort.",
+        act: () => confirmPost("Heimnetz vergessen?", "Netzwerkname und Passwort werden gelöscht. Die Kamera öffnet danach dauerhaft das Einrichtungs-WLAN.", "Vergessen", "/api/forget")},
+    ]},
+  ];
+  if (tab == "log") return [
+    {name: "Anzeige", hue: "teal", items: [
+      {icon: logv.paused ? "resume" : "pause", label: logv.paused ? "Weiter" : "Anhalten", pressed: logv.paused, act: () => { logv.paused = !logv.paused; renderRibbon(); logState(); if (!logv.paused) logPoll(); }},
+      {icon: "clear", label: "Leeren", tip: "Leert nur die Anzeige.", act: () => { logv.text = ""; renderLog(); }},
+      {icon: "download", label: "Speichern", tip: "Speichert das angezeigte Log als Textdatei.", act: saveLog},
+    ]},
+    {name: "Funk", hue: "violet", items: [
+      {icon: "live", label: "WLAN-Statistik", tip: "Statistikblock der Funk-Bibliothek alle 5 s im Log.", pressed: S && S.lmac, act: () => setLmac(S && S.lmac ? 0 : 1)},
+    ]},
+  ];
+  return [];
+}
+function offOptions() {
+  const o = [[0, "bleibt an"], [5, "aus nach 5 min"], [10, "aus nach 10 min"], [30, "aus nach 30 min"], [60, "aus nach 60 min"]];
+  if (S && !o.some(x => x[0] == S.off_min)) o.push([S.off_min, "aus nach " + S.off_min + " min"]);   // set with curl
+  return o;
+}
+// keyboard focus survives a redraw on elements with data-k
+function focusKey(root) { const a = document.activeElement; return a && a != document.body && root.contains(a) && a.dataset ? a.dataset.k || null : null; }
+function restoreFocus(root, k) { if (!k) return; const e = root.querySelector('[data-k="' + k + '"]'); if (e) e.focus({preventScroll: true}); }
+let ribbonSig = "";
+function renderRibbon() {
+  const def = ribbonDef(), sig = tab + JSON.stringify(def);   // without the functions: only what is shown
+  if (sig == ribbonSig) return;   // unchanged: keep the buttons (focus, a click in progress)
+  ribbonSig = sig;
+  const r = $("ribbon"), fk = focusKey(r);
+  clear(r);
+  if (!def.length) { r.appendChild(h("div", {class: "rb-empty", text: "Adressen und Schnittstelle der Kamera, zum Kopieren."})); return; }
+  def.forEach(g => {
+    const items = h("div", {class: "ribbon-items"});
+    g.items.forEach((o, i) => {
+      if (o.select) {
+        const sel = h("select", {onchange: e => o.select.change(+e.target.value), "aria-label": o.label, "data-k": "rb-" + g.name + "-" + i},
+          o.select.options.map(([v, t]) => h("option", {value: v, text: t, selected: v == o.select.value || null})));
+        items.appendChild(h("label", {class: "rb", title: o.tip}, rbIcon(o.icon), sel));
+      } else
+        items.appendChild(h("button", {class: "rb" + (o.danger ? " is-danger" : ""), type: "button", title: o.tip || null, "data-k": "rb-" + g.name + "-" + i,
+          "aria-pressed": o.pressed == null ? null : String(!!o.pressed), disabled: o.disabled || null, onclick: o.act}, rbIcon(o.icon), h("span", {text: o.label})));
+    });
+    r.appendChild(h("div", {class: "ribbon-group hue-" + (g.hue || "teal")}, items, h("div", {class: "ribbon-cap", text: g.name})));
+  });
+  restoreFocus(r, fk);
+}
+
+// ---------- cards ----------
+function card(iconName, title, tools, ...body) {
+  return h("section", {class: "card"}, h("div", {class: "card-head"}, icon(iconName), h("h2", {text: title}), h("div", {class: "tools"}, tools)),
+    h("div", {class: "card-body"}, body));
+}
+function fact(k, v, cls) { return h("div", {class: "fact"}, h("div", {class: "k", text: k}), h("div", {class: "v" + (cls ? " " + cls : ""), text: v})); }
+// a note is always there (hidden when empty), so a message changes it in place instead of redrawing the page
+function note(place) { const m = msg[place]; return h("p", {class: "note " + (m && m.cls || ""), id: "note-" + place, text: m ? m.text : "", hidden: !m}); }
+function setMsg(place, text, cls, ttl) {
+  const old = msg[place];
+  if (text) msg[place] = {text, cls: cls || ""}; else delete msg[place];
+  if (text && ttl) { const mine = msg[place]; setTimeout(() => { if (msg[place] === mine) setMsg(place, ""); }, ttl); }
+  const m = msg[place];
+  if ((old ? old.text + "|" + old.cls : "") == (m ? m.text + "|" + m.cls : "")) return;
+  if (place == "top" && $("top-card")) $("top-card").hidden = !m;
+  const e = $("note-" + place);
+  if (e) { e.className = "note " + (m && m.cls || ""); e.textContent = m ? m.text : ""; e.hidden = !m; }
+}
+function spark(values, min, max) {
+  const svg = svgEl("svg", {class: "spark", viewBox: "0 0 100 40", preserveAspectRatio: "none"});
+  if (!values || values.length < 2) return svg;
+  const lo = min != null ? min : Math.min(...values), hi = max != null ? max : Math.max(...values), span = hi - lo || 1;
+  svg.appendChild(svgEl("polyline", {"vector-effect": "non-scaling-stroke",
+    points: values.map((v, i) => (i * 100 / (values.length - 1)).toFixed(1) + "," + (38 - (v - lo) * 36 / span).toFixed(1)).join(" ")}));
+  return svg;
+}
+
+// ---------- Bild ----------
+const preview = {on: true, fz: false, every: 2000, img: null, last: 0, err: "", timer: 0, loading: false, src: ""};
+function snapNext(ms, force) {   // force: one picture even with the preview off (a new still picture)
+  clearTimeout(preview.timer);
+  if ((!preview.on && !force) || tab != "bild" || document.hidden) return;
+  preview.timer = setTimeout(() => {
+    if (preview.loading) { preview.again = true; return; }   // a newer one is wanted as soon as this one is there
+    preview.loading = true;
+    const n = new Image(), fz = !!(S && S.frozen);
+    n.onload = () => { preview.fz = fz; const again = preview.again; preview.again = false; preview.loading = false; preview.last = Date.now(); preview.err = ""; preview.src = n.src; if (preview.img) preview.img.src = n.src; renderPicState(); snapNext(again ? 0 : preview.every); };
+    n.onerror = () => { preview.again = false; preview.loading = false; preview.err = "Kein Bild bekommen"; renderPicState(); if (preview.on) snapNext(Math.max(preview.every, 3000)); else setTimeout(() => { preview.err = ""; renderPicState(); }, 3000); };
+    n.src = "/snap.jpg?t=" + Date.now();
+    setTimeout(() => { if (preview.loading && n.src && !n.complete) n.src = ""; }, 8000);   // an empty address fires onerror
+  }, ms);
+}
+function renderPicState() {
+  const st = $("pic-state"), ov = $("pic-over");
+  if (!st) return;
+  const age = preview.last ? Math.round((Date.now() - preview.last) / 1000) : -1;
+  if (!preview.on) { st.className = "muted"; st.textContent = "Vorschau aus"; }
+  else if (preview.err) { st.className = "warn dot"; st.textContent = preview.err + (age >= 0 ? ", letztes vor " + age + " s" : ""); }
+  else if (age < 0) { st.className = "muted"; st.textContent = "lade …"; }
+  else if (age > preview.every / 1000 + 4) { st.className = "warn dot"; st.textContent = "kein neues Bild seit " + age + " s"; }
+  else if (S && S.frozen) { st.className = "warn dot"; st.textContent = "Standbild"; }
+  else { st.className = "ok dot"; st.textContent = "Live"; }
+  if (ov) ov.hidden = !!preview.src;
+  const still = $("pic-still");
+  if (still) { still.hidden = !(S && S.frozen); if (S && S.frozen) still.textContent = pendFrozen === 1 ? "Standbild …" : "Standbild" + (S.frozen_s ? " seit " + (S.frozen_s < 60 ? S.frozen_s + " s" : dur(S.frozen_s)) : ""); }
+}
+function takePhoto() {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  const name = "earwaxoscope-" + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + ".jpg";
+  const a = h("a", {href: "/snap.jpg?t=" + Date.now(), download: name});
+  document.body.appendChild(a); a.click(); a.remove();
+}
+function fullPicture() {
+  const p = $("pic");
+  if (!p) return;
+  if (p.requestFullscreen && !document.fullscreenElement) p.requestFullscreen().catch(() => p.classList.add("fill"));
+  else p.classList.toggle("fill");
+}
+document.addEventListener("keydown", e => { if (e.key == "Escape" && $("pic")) $("pic").classList.remove("fill"); });
+function pitchOf(g) { const t = Math.hypot(g.x, g.y, g.z) || 1; return Math.round(Math.asin(Math.max(-1, Math.min(1, -g.x / t))) * 180 / Math.PI); }
+function levelSvg(g) {
+  // seen from behind the camera: the circle is the picture, the bar its horizon, the arrow "up"; the dot shows how steep it looks
+  const svg = svgEl("svg", {viewBox: "-50 -50 100 100", class: "level"});
+  svg.appendChild(svgEl("circle", {r: 46, fill: "none", stroke: "var(--line-box)", "stroke-width": 1.5}));
+  svg.appendChild(svgEl("line", {x1: -46, y1: 0, x2: 46, y2: 0, stroke: "var(--divider)"}));
+  svg.appendChild(svgEl("line", {x1: 0, y1: -46, x2: 0, y2: 46, stroke: "var(--divider)"}));
+  if (!g.ok) return svg;
+  const grp = svgEl("g", {transform: "rotate(" + (-g.turn) + ")"});
+  const col = g.across < 35 ? "var(--muted)" : "var(--accent-line)";
+  grp.appendChild(svgEl("line", {x1: -38, y1: 0, x2: 38, y2: 0, stroke: col, "stroke-width": 3, "stroke-linecap": "round"}));
+  grp.appendChild(svgEl("path", {d: "M0 -40 L-6 -30 L6 -30 Z", fill: col}));
+  svg.appendChild(grp);
+  svg.appendChild(svgEl("circle", {cx: 0, cy: Math.max(-40, Math.min(40, pitchOf(g) * 40 / 90)), r: 4, fill: "var(--warn)"}));
+  return svg;
+}
+// size of the picture on the page (the sensor gives 640 x 480, larger only blurs), kept per browser
+const PIC_SIZES = {s: ["klein", "320px"], m: ["mittel", "480px"], l: ["1:1", "640px"], x: ["groß", "min(100%, calc((100vh - 270px) * 4 / 3))"]};
+let picSize = "l";
+try { const x = localStorage.getItem("earcam-pic"); if (PIC_SIZES[x]) picSize = x; } catch (e) {}
+function setPicSize(id) {
+  picSize = id;
+  try { localStorage.setItem("earcam-pic", id); } catch (e) {}
+  const pic = $("pic"); if (pic) pic.style.setProperty("--pic-w", picWidth());
+  redrawPage();
+}
+const picWidth = () => picSize == "x" ? PIC_SIZES.x[1] : "min(100%, " + PIC_SIZES[picSize][1] + ", calc((100vh - 260px) * 4 / 3))";   // never taller than the screen
+const SIDE = [["regler", "Regler", "sliders"], ["kamera", "Kamera", "chip"], ["lage", "Lage", "level"], ["stream", "Stream", "stream"]];
+let side = "regler", sideScroll = 0;   // what the panel next to the picture shows; kept per browser, not on the camera
+try { const x = localStorage.getItem("earcam-side"); if (SIDE.some(t => t[0] == x)) side = x; } catch (e) {}
+function setSide(id) {
+  side = id; sideScroll = 0;
+  try { localStorage.setItem("earcam-side", id); } catch (e) {}
+  redrawPage();
+}
+// the panel next to the picture: one section at a time, so nothing lies below the edge of the screen
+function sideMulti() {   // enough width beside the picture for two columns of sections (the sizes 1:1 and smaller)
+  const pic = {s: 320, m: 480, l: 640}[picSize];
+  return !!pic && innerWidth > 860 && innerWidth - 28 - (pic + 30) - 14 >= 620;
+}
+function sidePanel(s, multi) {
+  const v = s.view, g = s.gs, im = s.img, st = s.stream || {viewers: [], fps: 0, kbps: 0};
+  const turned = g.ok && g.turned;
+  const slider = (label, key, min, max, show) => {
+    const out = h("span", {class: "val", text: show(im[key])});
+    const inp = h("input", {type: "range", min: min, max: max, value: im[key], "aria-label": label, "data-k": "sl-" + key,
+      onpointerdown: e => { if (e.button === 0) dragging = true; },
+      oninput: e => { dragging = true; out.textContent = show(+e.target.value); },
+      onchange: e => { dragging = false; setImage({[key]: +e.target.value}); }});
+    return h("div", {class: "ctl"}, h("span", {class: "muted", text: label}), inp, out);
+  };
+  const sharpSlider = () => {
+    const pv = im.sharp >> 4, out = h("span", {class: "val", text: String(pv)});
+    const inp = h("input", {type: "range", min: 0, max: 15, value: pv, "aria-label": "Schärfe", "data-k": "sl-sharp",
+      onpointerdown: e => { if (e.button === 0) dragging = true; }, oninput: e => { dragging = true; out.textContent = e.target.value; },
+      onchange: e => { dragging = false; const x = +e.target.value; setImage({sharp: (x << 4) | x}); }});
+    return h("div", {class: "ctl"}, h("span", {class: "muted", text: "Schärfe"}), inp, out);
+  };
+  let rollTxt = "–", pitchTxt = "–";
+  if (g.ok) {
+    const pt = pitchOf(g);
+    pitchTxt = pt > 3 ? pt + "° nach unten" : pt < -3 ? -pt + "° nach oben" : "waagerecht";
+    rollTxt = g.across < 35 ? "unbestimmt (fast senkrecht)" : g.turn + "°";
+  }
+  const sections = {
+    regler: () => card("sliders", "Bildregler", h("span", {class: "muted", text: im.custom ? "eigene Werte" : "Werte der Kamera"}),
+      slider("Helligkeit", "bright", -63, 63, x => (x > 0 ? "+" : "") + x),
+      slider("Kontrast", "contrast", 32, 255, x => Math.round(x * 100 / 128) + " %"),
+      slider("Sättigung", "sat", 0, 120, x => x + " %"),
+      sharpSlider(),
+      slider("Belichtung", "ae", 20, 200, x => String(x)),
+      h("p", {class: "muted", style: "margin-bottom:0", text: "Belichtung ist das Ziel der Automatik: höher heißt heller. Gemessen: mittlere Helligkeit " +
+        (im.luma >= 0 ? im.luma : "–") + ", Belichtungszeit " + (im.exp >= 0 ? im.exp : "–") + " Zeilen."})),
+    kamera: () => s.cam ? cameraCard(s.cam) : null,
+    lage: () => card("level", "Lage", h("span", {class: g.ok ? "muted" : "bad dot", text: g.ok ? "oben ist " + UP[v.up] : "Lagesensor fehlt"}),
+      levelSvg(g),
+      h("div", {class: "facts", style: "margin-top:10px"}, fact("Drehung", rollTxt), fact("Blickrichtung", pitchTxt), fact("Bild", turned ? "um 180° gedreht" : "aufrecht")),
+      h("p", {class: "muted", style: "margin-bottom:0", text: "„So ist oben“ im Ribbon: Kamera so halten, wie das Bild aufrecht sein soll, dann klicken."})),
+    stream: () => card("stream", "Stream", h("span", {class: st.viewers.length ? "ok dot" : "muted", text: st.viewers.length ? st.viewers.length + (st.viewers.length > 1 ? " schauen zu" : " schaut zu") : "niemand schaut zu"}),
+      h("div", {class: "facts"}, fact("Zuschauer", st.viewers.length ? st.viewers.join(", ") : "–"),
+        fact("Bildrate", fmt(st.fps, 1) + " Bilder/s"), fact("Datenrate", Math.round(st.kbps) + " kbit/s"), fact("Auflösung", "640 × 480")),
+      h("p", {class: "muted", style: "margin-bottom:0", text: "Adressen für OBS, VLC und Skripte stehen unter Info."})),
+  };
+  const hints = [note("img"), im.failed ? h("p", {class: "note is-warn", text: "Der Bildsensor hat nicht alle Einstellungen übernommen, auch nicht nach 10 s (Details im Log)."}) : null,
+    s.frozen ? h("p", {class: "note", text: "Standbild: Änderungen siehst du erst wieder im Live-Bild."}) : null,
+    s.cam && s.cam.ae_lock ? h("p", {class: "note", text: "Fixiert: Die Belichtungs-Einstellungen wirken erst wieder ohne „Fixieren“."}) : null];
+  if (multi)
+    return h("div", {class: "side multi", id: "side"}, hints, SIDE.map(([id]) => sections[id]()).filter(Boolean));
+  return h("div", {class: "side", id: "side", onscroll: e => { sideScroll = e.target.scrollTop; }},
+    h("div", {class: "seg side-tabs", role: "tablist", "aria-label": "Bereich neben dem Bild"}, SIDE.map(([id, label, ic]) => h("button", {type: "button", role: "tab",
+      "aria-selected": String(side == id), "aria-pressed": String(side == id), "data-k": "side-" + id, onclick: () => setSide(id)}, icon(ic), h("span", {text: label})))),
+    hints, sections[side]() || null);
+}
+function renderBild(m) {
+  const s = S, v = s.view, g = s.gs;
+  const img = h("img", {alt: "Bild der Kamera", src: preview.src || null});
+  preview.img = img;
+  const pic = h("div", {class: "pic", id: "pic", style: "--pic-w:" + picWidth(), onclick: () => $("pic").classList.remove("fill")}, img, h("div", {class: "still", id: "pic-still", hidden: !s.frozen}),
+    h("div", {class: "over", id: "pic-over", text: preview.on ? "Warte auf das erste Bild …" : "Vorschau ist aus (Ribbon: Vorschau)"}));
+  const every = h("div", {class: "seg", role: "group", "aria-label": "Bild alle"},
+    [[1000, "1 s"], [2000, "2 s"], [5000, "5 s"]].map(([ms, t]) => h("button", {type: "button", "aria-pressed": String(preview.every == ms), "data-k": "every-" + ms,
+      onclick: () => { preview.every = ms; redrawPage(); snapNext(0); }, text: t})));
+  const turned = g.ok && g.turned;
+  const picCard = h("section", {class: "card"},
+    h("div", {class: "card-head"}, icon("cam"), h("h2", {text: "EarWaxoscope"}), h("span", {class: "mono muted", text: ip()}),
+      h("div", {class: "tools"}, h("span", {id: "pic-state"}))),
+    h("div", {class: "card-body"}, pic,
+      h("div", {class: "row", style: "margin-top:10px"},
+        h("span", {class: "muted", text: "Größe"}), h("div", {class: "seg", role: "group", "aria-label": "Größe des Bildes"},
+          Object.keys(PIC_SIZES).map(id => h("button", {type: "button", "aria-pressed": String(picSize == id), "data-k": "pic-" + id, title: id == "l" ? "640 × 480, wie die Kamera sie liefert" : null, onclick: () => setPicSize(id), text: PIC_SIZES[id][0]}))),
+        h("span", {class: "muted", text: "Bild alle"}), every,
+        h("span", {class: "muted", text: [v.mirror ? "gespiegelt" : "", v.flip ? "gekippt" : "", turned ? "Automatik: um 180° gedreht" : v.auto ? "Automatik an" : "Automatik aus"].filter(Boolean).join(" · ")})),
+      note("bild"),
+      v.pending == 2 ? h("p", {class: "note is-warn", text: "Bildlage und Bildregler sind noch nicht im Flash gespeichert, das Speichern ist fehlgeschlagen und die Kamera versucht es weiter (Details im Log). Nach einem Neustart wären die letzten Änderungen weg."}) : null));
+  const multi = wasMulti = sideMulti(), box = sidePanel(s, multi);
+  m.appendChild(h("div", {class: "split" + (multi ? " wide" : ""), style: "--pic-px:" + ({s: 320, m: 480, l: 640}[picSize] || 640) + "px"}, picCard, box));
+  if (!multi) box.scrollTop = sideScroll;
+  renderPicState();
+}
+
+// ---------- Fotos: taken with the button on the camera, kept in the browser (IndexedDB), not on the camera ----------
+const gallery = {items: []};   // item: {id, ts, blob, url}
+const photoDb = () => new Promise((res, rej) => {
+  const r = indexedDB.open("earcam-fotos", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("p", {keyPath: "id"});
+  r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); r.onblocked = () => rej(new Error("blocked"));
+});
+async function galleryTx(mode, fn) {   // the photos survive a reload; without IndexedDB (private window) they live in memory only
+  try {
+    const work = photoDb().then(db => new Promise((res, rej) => { const t = db.transaction("p", mode), st = t.objectStore("p"); let out; t.oncomplete = () => { db.close(); res(out); }; t.onerror = t.onabort = () => { db.close(); rej(t.error); }; out = fn(st); }));
+    work.catch(() => {});   // a late failure after the limit is not an error of its own
+    return await Promise.race([work, new Promise((res, rej) => setTimeout(() => rej(new Error("timeout")), 3000))]);
+  } catch (e) { return null; }
+}
+let galleryLater = 0, galleryTimer = 0;   // the list changed while the page was busy (typing, dragging): drawn with the next status
+function galleryRefresh() {
+  if (pressing()) { clearTimeout(galleryTimer); galleryTimer = setTimeout(galleryRefresh, 150); return; }   // not under a finger
+  renderTabs();
+  if (!ribbonBusy()) renderRibbon(); else galleryLater = 1;
+  if (tab == "fotos") { if (pageBusy()) galleryLater = 1; else redrawPage(); }
+}
+async function galleryLoad() {
+  const all = await galleryAll();
+  all.sort((a, b) => a.id - b.id).forEach(x => gallery.items.push({id: x.id, ts: x.ts, blob: x.blob, url: URL.createObjectURL(x.blob)}));
+  galleryRefresh();
+}
+const galleryAll = () => new Promise(res => {
+  photoDb().then(db => { const t = db.transaction("p"), q = t.objectStore("p").getAll(); q.onsuccess = () => { res(q.result || []); db.close(); }; q.onerror = () => { res([]); db.close(); }; }).catch(() => res([]));
+});
+async function galleryAdd(blob) {   // true: also stored for good, false: in memory only
+  const id = Date.now() + Math.random() / 1000, item = {id, ts: Date.now(), blob, url: URL.createObjectURL(blob)};
+  gallery.items.push(item);
+  const ok = await galleryTx("readwrite", st => st.put({id, ts: item.ts, blob})) !== null;
+  galleryRefresh();
+  return ok;
+}
+async function galleryRemove(id) {
+  const i = gallery.items.findIndex(x => x.id == id);
+  if (i < 0) return;
+  URL.revokeObjectURL(gallery.items[i].url);
+  gallery.items.splice(i, 1);
+  galleryRefresh();
+  await galleryTx("readwrite", st => st.delete(id));
+}
+async function clearGallery() {
+  gallery.items.forEach(x => URL.revokeObjectURL(x.url));
+  gallery.items = [];
+  galleryRefresh();
+  await galleryTx("readwrite", st => st.clear());
+}
+const photoName = it => {
+  const d = new Date(it.ts), p = n => String(n).padStart(2, "0");
+  return "earwaxoscope-" + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + "-" + p(d.getHours()) + p(d.getMinutes()) + p(d.getSeconds()) + ".jpg";
+};
+function saveBlob(it) {
+  const a = h("a", {href: it.url, download: photoName(it)});
+  document.body.appendChild(a); a.click(); a.remove();
+}
+let saveBusy = 0;
+async function saveAll() {
+  if (saveBusy) return;
+  saveBusy = 1;
+  for (const it of gallery.items.slice()) { if (!gallery.items.includes(it)) continue; saveBlob(it); await delay(400); }   // a copy: deleting meanwhile must not skip any
+  saveBusy = 0;
+}   // one after the other: browsers block a bunch at once
+async function photoFetch(seq) {   // seq: the photo the camera keeps (else the current picture)
+  const r = await fetch("/snap.jpg?t=" + Date.now(), {cache: "no-store", signal: giveUp(seq === undefined ? 8000 : 4000)});
+  if (!r.ok) throw new Error("status " + r.status);
+  if (seq === undefined && r.headers.get("X-Still") === "0") throw new Error("busy");   // a button photo waits: not the live picture
+  if (seq !== undefined && (r.headers.get("X-Photo") != String(seq) || r.headers.get("X-Still") != "0")) throw new Error("not the photo");
+  const blob = await r.blob(), n = +(r.headers.get("Content-Length") || blob.size);   // a cut-off transfer ends cleanly in some browsers
+  if (n != blob.size) throw new Error("cut off");
+  return blob;
+}
+let nowBusy = 0;
+async function photoNow() {
+  if (nowBusy) return;
+  nowBusy = 1;
+  try { const ok = await galleryAdd(await photoFetch()); setMsg("fotos", ok ? "Foto gespeichert." : "Foto da, aber der Browser speichert es nicht dauerhaft: Nimm „Speichern“.", ok ? "" : "is-warn", ok ? 3000 : 0); }
+  catch (e) { setMsg("fotos", e.message === "busy" ? "Gerade holt die Seite ein Foto von der Kamera-Taste ab, gleich noch einmal." : "Kein Foto: Die Kamera hat kein Bild geliefert.", "is-warn"); }
+  nowBusy = 0;
+}
+let photoBusy = 0, photoFetched = null;   // the photo fetched last (boot id + number), so a release that did not get through does not fetch it again
+async function photoCheck(s) {   // a press of the camera button: the camera keeps the photo until a page has it
+  if (document.hidden || photoBusy) return;   // only a page in front takes it: a hidden one would take photos from the visible one
+  if (!s.photo_pending) { photoFetched = null; return; }
+  const key = s.boot + "/" + s.photo_seq, seq = s.photo_seq;
+  photoBusy = 1;
+  try {
+    if (key !== photoFetched) {
+      const ok = await galleryAdd(await photoFetch(seq));
+      photoFetched = key;
+      setMsg("bild", "Foto " + seq + " gespeichert (Reiter Fotos)." + (ok ? "" : " Der Browser behält es nur bis zum Neuladen."), ok ? "is-accent" : "is-warn", 4000);
+      setMsg("fotos", "Foto " + seq + " gespeichert." + (ok ? "" : " Der Browser behält es nur bis zum Neuladen der Seite."), ok ? "" : "is-warn", ok ? 3000 : 0);
+    }
+    await post("/api/photo_done", "seq=" + seq, 4000);
+  } catch (e) { if (e.message !== "not the photo") setMsg("bild", "Foto " + seq + " konnte nicht geholt werden.", "is-warn", 5000); }
+  finally { photoBusy = 0; }
+}
+function renderFotos(m) {
+  m.appendChild(card("photo", "Fotos", h("span", {class: "muted", text: gallery.items.length ? gallery.items.length + " gespeichert" : ""}),
+    note("fotos"),
+    S && S.btn_photo ? null : h("p", {class: "note", text: "Damit die Kamera-Taste Fotos macht: im Reiter Bild oben „Taste: Foto“ einstellen. Die Seite muss dabei offen und im Vordergrund sein."}),
+    h("p", {class: "muted", style: "margin:8px 0 0", text: "Die Fotos liegen nur in diesem Browser, nicht auf der Kamera. „Speichern“ legt sie als Datei ab. Sind mehrere Seiten offen, landet jedes Foto nur auf einer."}),
+    gallery.items.length ? h("div", {class: "tiles", style: "margin-top:10px"}, gallery.items.map(it => h("div", {class: "tile"},
+      h("a", {href: it.url, target: "_blank", title: "In voller Größe öffnen"}, h("img", {src: it.url, alt: "Foto vom " + new Date(it.ts).toLocaleString("de-DE"), loading: "lazy"})),
+      h("div", {class: "bar2"}, h("span", {text: new Date(it.ts).toLocaleTimeString("de-DE")}),
+        h("button", {class: "btn is-small", type: "button", title: "Speichern", onclick: () => saveBlob(it), text: "Speichern", "data-k": "save-" + it.id}),
+        h("button", {class: "btn is-small", type: "button", title: "Löschen", "aria-label": "Foto löschen", onclick: async () => { if (await ask("Foto löschen?", "Dieses Foto wird aus der Liste gelöscht.", "Löschen")) galleryRemove(it.id); }, text: "×", "data-k": "del-" + it.id})))))
+      : h("div", {class: "empty", style: "margin-top:10px", text: "Noch keine Fotos. Stelle oben im Reiter Bild „Taste: Foto“ ein und drücke an der Kamera, oder nutze „Foto machen“."})));
+}
+
+// ---------- Gerät ----------
+function remaining() {
+  if (!S || S.usb || !H || !H.bat || H.bat.length < 12) return "–";
+  const n = Math.min(60, H.bat.length), a = H.bat.slice(-n), step = H.step / 60;
+  let sx = 0, sy = 0, sxy = 0, sxx = 0;
+  a.forEach((y, i) => { const x = i * step; sx += x; sy += y; sxy += x * y; sxx += x * x; });
+  const slope = (n * sxy - sx * sy) / (n * sxx - sx * sx || 1);   // mV per minute
+  if (!(slope < -0.2)) return "lange";
+  const min = (S.bat - 3300) / -slope;
+  return min > 0 ? "etwa " + dur(min * 60) : "gleich leer";
+}
+// ---- camera settings ----
+function segCtl(label, key, opts, cur, hint) {
+  return h("div", {class: "segctl"}, h("span", {class: "muted", text: label}),
+    h("div", {class: "seg", role: "group", "aria-label": label}, opts.map(([v, t]) => h("button", {type: "button", "data-k": "cam-" + key + "-" + v,
+      "aria-pressed": String(v == cur), title: hint || null, onclick: () => { if (v != cur || S && S.img.failed) setCam({[key]: v}); }, text: t}))));
+}
+function camSlider(label, key, min, max, value) {
+  const out = h("span", {class: "val", text: String(value)});
+  return h("div", {class: "ctl"}, h("span", {class: "muted", text: label}),
+    h("input", {type: "range", min: min, max: max, value: value, "aria-label": label, "data-k": "cam-sl-" + key,
+      onpointerdown: e => { if (e.button === 0) dragging = true; }, oninput: e => { dragging = true; out.textContent = e.target.value; },
+      onchange: e => { dragging = false; setCam({[key]: +e.target.value}); }}), out);
+}
+function cameraCard(c) {
+  const fixed = c.wb == 2;
+  return card("chip", "Kamera", h("span", {class: "muted", text: c.custom ? "eigene Werte" : "Werte der Kamera"}),
+    segCtl("Weißabgleich", "wb", [[0, "Auto"], [1, "Auto weit"], [2, "Fest"]], c.wb, "Auto: eng um das Licht des LED-Rings. Auto weit: ganzer Bereich des Sensors."),
+    fixed ? camSlider("Rot", "wb_r", 1, 63, c.wb_r || c.live_r || 1) : null,
+    fixed ? camSlider("Blau", "wb_b", 1, 63, c.wb_b || c.live_b || 1) : null,
+    h("p", {class: "muted", style: "margin:0 0 8px", text: "Aktuell: Rot " + (c.live_r >= 0 ? c.live_r : "–") + ", Blau " + (c.live_b >= 0 ? c.live_b : "–")}),
+    segCtl("Verstärkung", "gain", [[0, "Auto"], [24, "Fest"]], c.gain ? 24 : 0, "Fest stellt die Verstärkung fest ein, Beginn bei 24."),
+    c.gain ? camSlider("Wert", "gain", 1, 127, c.gain) : null,
+    segCtl("Längste Belichtung", "exp_max", [[2, "kurz"], [0, "Standard"], [5, "lang"], [8, "sehr lang"]], c.exp_max, "Länger hilft bei wenig Licht, kostet Bilder pro Sekunde."),
+    segCtl("Bildgröße", "jpeg_kb", [[8, "8 KB"], [11, "11 KB"], [15, "15 KB"], [17, "17 KB"]], c.jpeg_kb, "Ziel der JPEG-Größe pro Bild. Weniger Daten bei schwachem WLAN, mehr Details bei mehr."),
+    segCtl("Entrauschen", "denoise", [[0, "aus"], [1, "an"]], c.denoise),
+    segCtl("Negativ", "negative", [[0, "aus"], [1, "an"]], c.negative));
+}
+function renderGeraet(m) {
+  const s = S, b = s.bat_pct, cls = s.usb ? "ok" : b <= 15 ? "bad" : b <= 30 ? "warn" : "";
+  m.appendChild(card("bat", "Akku", h("span", {class: (s.usb ? "ok" : cls || "muted") + " dot", text: s.usb ? "Ladekabel steckt" : "Akkubetrieb"}),
+    h("div", {class: "row"}, h("div", {class: "big " + cls, text: b + " %"}), h("div", {class: "muted", text: fmt(s.bat / 1000, 2) + " V"})),
+    h("div", {class: "facts", style: "margin-top:10px"}, fact("Reicht noch", remaining()), fact("Schaltet ab bei", "3,30 V"),
+      fact("Selbst aus", s.off_min ? "nach " + s.off_min + " min ohne Zuschauer" + (s.usb ? " (nicht am Kabel)" : "") : "nie")),
+    H && H.bat ? h("div", {style: "margin-top:8px"}, spark(H.bat), h("div", {class: "muted", text: "Spannung der letzten " + Math.max(1, Math.round(H.bat.length * H.step / 60)) + " min"})) : null,
+    note("geraet")));
+  m.appendChild(card("chip", "System", null,
+    h("div", {class: "facts"},
+      fact("Chip", s.temp > -200 ? s.temp + " °C" : "–", s.temp >= 75 ? "warn" : ""),
+      fact("Speicher frei", Math.round(s.heap / 1024) + " KB" + (s.heap_min ? ", min " + Math.round(s.heap_min / 1024) + " KB" : "")),
+      fact("Läuft seit", clock(s.up)), fact("Letzter Neustart", (s.reset || "–") + (s.lvd_run ? "; seitdem Unterspannung oder Überstrom gemeldet" : ""), s.lvd_run ? "warn" : ""), fact("Taste", s.btn ? "gedrückt" : "–"), fact("Firmware", s.fw)),
+    H && H.temp ? h("div", {style: "margin-top:8px"}, spark(H.temp), h("div", {class: "muted", text: "Chiptemperatur"})) : null));
+  const g = s.gs;
+  m.appendChild(card("level", "Lagesensor", h("span", {class: g.ok ? "muted" : "bad dot", text: g.ok ? "MiraMEMS DA2xx" : "nicht gefunden"}),
+    h("div", {class: "facts"}, fact("x (Blickrichtung)", String(g.x)), fact("y", String(g.y)), fact("z", String(g.z)),
+      fact("Drehung", g.turn + "°"), fact("quer zur Blickachse", g.across + " %"))));
+}
+
+// ---------- WLAN ----------
+const scan = {busy: false, count: -1, nets: [], picked: null, scroll: 0};
+const wf = {ssid: "", hex: "", pass: ""};   // the form's values: they survive the redraw every 2 s
+async function doScan() {
+  scan.busy = true; renderRibbon(); setMsg("scan", "");
+  const r = await post("/api/scan");
+  if (!r.ok) { scan.busy = false; renderRibbon(); setMsg("scan", r.net ? r.msg : "Suche gerade nicht möglich, bitte gleich noch einmal.", "is-warn"); return; }
+  await loadScan(true);
+  scan.busy = false; renderRibbon();
+  if (tab == "wlan" && !pageBusy()) redrawPage();
+}
+async function loadScan(wait) {
+  for (let i = 0; i < 12; i++) {
+    try {
+      const s = await (await fetch("/api/scan", {cache: "no-store"})).json();
+      if (!s.busy && (!wait || s.count != scan.count)) { scan.count = s.count; scan.nets = s.nets; if (tab == "wlan" && !pageBusy()) redrawPage(); return; }
+    } catch (e) {}
+    await delay(1000);
+  }
+}
+function renderWlan(m) {
+  const w = S.wifi;
+  if (w.mode == "ap") {
+    const why = {1: "nicht erreicht", 2: "Passwort abgelehnt", 3: "Einrichtung von Hand gestartet"}[w.reason];
+    m.appendChild(h("section", {class: "card span"}, h("div", {class: "card-body"}, h("p", {class: "note is-accent", style: "margin:0",
+      text: "Einrichtung: Heimnetz unten auswählen und das Passwort eingeben." + (w.home ? " Gespeichert ist „" + w.home + "“" + (why ? " (" + why + ")" : "") +
+        ". Ist niemand mit diesem WLAN verbunden, versucht die Kamera es nach " + Math.round(w.idle_s / 60) + " min wieder, sobald das Heimnetz in Reichweite ist." : "")}))));
+  }
+  const conn = w.mode == "ap" ? h("span", {class: "muted", text: "eigenes WLAN"}) :
+    h("span", {class: (w.state == "connected" ? "ok" : "warn") + " dot", text: {connected: "verbunden", dhcp: "wartet auf IP", connecting: "verbindet …"}[w.state] || w.state});
+  m.appendChild(card("wifi", "Verbindung", conn,
+    h("div", {class: "facts"},
+      fact(w.mode == "ap" ? "Eigenes WLAN" : "Heimnetz", w.mode == "ap" ? w.ssid : w.home),
+      fact("Signal", w.mode == "sta" && w.rssi ? w.rssi + " dBm" : w.mode == "ap" ? w.clients + " Gerät(e) verbunden" : "–", w.rssi && w.rssi < -80 ? "warn" : ""),
+      fact("Kanal", w.ch ? String(w.ch) : "–"), fact("IP", w.ip != "0.0.0.0" ? w.ip : "–"), fact("Name", w.host), fact("MAC", w.mac)),
+    w.mode == "sta" && H && H.rssi ? h("div", {style: "margin-top:8px"}, spark(H.rssi, -95, -40), h("div", {class: "muted", text: "Signal der letzten Minuten (−95 bis −40 dBm)"})) : null));
+  const list = h("ul", {class: "nets"});
+  scan.nets.forEach(n => {
+    const li = h("li", {class: n.sec >= 2 ? "x" : "", tabindex: n.sec < 2 ? 0 : null, "data-k": "net-" + n.hex},
+      h("span", {text: n.ssid}), h("span", {class: "muted", text: n.rssi + " dBm · Kanal " + n.ch + " · " + SEC[n.sec]}));
+    const pick = () => { wf.ssid = n.ssid; wf.hex = n.hex; wf.pass = ""; scan.picked = n; $("ssid").value = n.ssid; $("ssid_hex").value = n.hex; $("pass").value = ""; $("pass").focus(); };
+    if (n.sec < 2) { li.addEventListener("click", pick); li.addEventListener("keydown", e => { if (e.key == "Enter" || e.key == " ") { e.preventDefault(); pick(); } }); }
+    list.appendChild(li);
+  });
+  list.addEventListener("scroll", () => { scan.scroll = list.scrollTop; });
+  const form = h("form", {method: "post", action: "/wifi", id: "wf", onsubmit: ev => {
+      const p = $("pass").value, n = scan.picked;
+      if (n && n.sec == 1 && !p) { ev.preventDefault(); setMsg("wlan", "„" + n.ssid + "“ ist mit WPA2 gesichert: Bitte das Passwort eingeben.", "is-warn"); return; }
+      if (n && n.sec == 0 && p) { ev.preventDefault(); setMsg("wlan", "„" + n.ssid + "“ ist ein offenes Netz: Das Passwortfeld bitte leer lassen.", "is-warn"); return; }
+      $("save").disabled = true; $("save").textContent = "Speichere …";
+    }},
+    h("label", {class: "k", for: "ssid", text: "Netzwerkname (2,4 GHz)"}),
+    h("input", {type: "text", id: "ssid", name: "ssid", maxlength: 31, autocomplete: "off", autocapitalize: "none", spellcheck: "false", required: true,
+      oninput: e => { wf.ssid = e.target.value; wf.hex = ""; $("ssid_hex").value = ""; scan.picked = null; }}),
+    h("input", {type: "hidden", id: "ssid_hex", name: "ssid_hex"}),
+    h("label", {class: "k", for: "pass", text: "Passwort, leer bei einem offenen Netz"}),
+    h("input", {type: "password", id: "pass", name: "pass", maxlength: 64, autocomplete: "off", oninput: e => { wf.pass = e.target.value; }}),
+    h("button", {class: "btn is-primary", id: "save", text: "Speichern und verbinden"}));
+  m.appendChild(card("search", "Heimnetz ändern", h("span", {class: "muted", text: scan.count > 0 ? scan.nets.length + " Netze" : ""}),
+    scan.nets.length ? list : h("div", {class: "empty", style: "margin-bottom:12px", text: scan.count > 0 ? "Keine Netze gefunden. „Suchen“ im Ribbon versucht es noch einmal." : "„Suchen“ im Ribbon zeigt die WLANs in der Nähe."}),
+    note("scan"), form, note("wlan")));
+  $("ssid").value = wf.ssid; $("ssid_hex").value = wf.hex; $("pass").value = wf.pass;   // as properties, not in the HTML
+  list.scrollTop = scan.scroll;
+}
+
+// ---------- Log ----------
+const logv = {text: "", pos: -1, paused: false, timer: 0, busy: false, boot: null};
+const ANSI = /\x1b\[[0-9;]*m/g;
+function renderLog() {
+  const pre = $("logview");
+  if (!pre) return;
+  const atEnd = pre.scrollTop + pre.clientHeight >= pre.scrollHeight - 30;
+  clear(pre);
+  const frag = document.createDocumentFragment();
+  logv.text.split("\n").slice(-1500).forEach(l => {
+    const m = /^\[ *[\d.]+\] ([EWID]) /.exec(l);
+    frag.appendChild(h("span", {class: m ? m[1].toLowerCase() : "s", text: l + "\n"}));
+  });
+  pre.appendChild(frag);
+  if (atEnd) pre.scrollTop = pre.scrollHeight;
+}
+async function logPoll() {
+  clearTimeout(logv.timer);
+  if (tab != "log" || logv.paused || logv.busy) return;
+  logv.busy = true;
+  let next = 1000;
+  try {
+    const r = await fetch("/api/log?from=" + Math.max(0, logv.pos) + (document.hidden ? "" : "&vis=1"), {cache: "no-store", signal: giveUp(8000)});
+    const hd = r.headers.get("X-Log-Head"), boot = r.headers.get("X-Log-Boot");
+    if (!r.ok || hd == null) throw 0;   // busy (503) or an error page: try again, keep the position
+    const head = +hd, skipped = +(r.headers.get("X-Log-Skipped") || 0);
+    const t = (await r.text()).replace(ANSI, "").replace(/\r/g, "");
+    if (logv.boot && boot && boot != logv.boot) {   // restarted: our position means nothing in the new log, read it from the start
+      logv.text += "\n——— Kamera neu gestartet ———\n";
+      logv.pos = 0;
+      next = 0;
+      renderLog();
+    } else {
+      if (skipped && logv.pos >= 0) logv.text += "[… " + skipped + " Zeichen übersprungen …]\n";
+      logv.text = (logv.text + t).slice(-200000);
+      logv.pos = head;
+      if (t) renderLog();
+    }
+    logv.boot = boot;
+  } catch (e) {}
+  logv.busy = false;
+  logv.timer = setTimeout(logPoll, next);
+}
+function logState() {
+  const e = $("log-state");
+  if (e) { e.className = logv.paused ? "warn dot" : "ok dot"; e.textContent = logv.paused ? "angehalten" : "live"; }
+}
+function saveLog() {
+  const url = URL.createObjectURL(new Blob([logv.text], {type: "text/plain"}));
+  const a = h("a", {href: url, download: "earwaxoscope-log.txt"});
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function renderLogTab(m) {
+  m.appendChild(card("log", "Log", h("span", {id: "log-state", class: logv.paused ? "warn dot" : "ok dot", text: logv.paused ? "angehalten" : "live"}),
+    h("pre", {class: "log", id: "logview"}), note("log")));
+  renderLog();
+}
+
+// ---------- Info ----------
+const API = [   // method, path, values, what it does, example (query or form body)
+  ["GET", "/api/status", "vis=1", "Alle Messwerte und Einstellungen als JSON: Akku, Lagesensor, WLAN, Stream, Bildlage, Bildregler. Mit vis=1 zählt die Abfrage als Zuschauen (Selbst aus); idle_left nennt die Sekunden bis dahin, −1 wenn es gerade nicht gilt."],
+  ["GET", "/api/history", "", "Verläufe der letzten 30 min als JSON (alle 10 s): Akku in mV, Signal in dBm, Chiptemperatur."],
+  ["GET", "/snap.jpg", "", "Das aktuelle Bild als JPEG, 640 × 480."],
+  ["GET", "/api/log", "from=N vis=1", "Das Log ab Position N als Text. Die Kopfzeile X-Log-Head nennt die nächste Position, X-Log-Boot ändert sich bei jedem Neustart. vis=1 wie bei /api/status.", "from=0"],
+  ["GET", "/api/scan", "", "Die WLANs der letzten Suche als JSON."],
+  ["POST", "/api/scan", "", "Startet eine neue WLAN-Suche, nach etwa 2 s liefert GET /api/scan das Ergebnis."],
+  ["POST", "/api/view", "mirror=0|1 flip=0|1 auto=0|1 up=0…3 ring=0|1", "Bildlage und LED-Ring. Fehlende Werte bleiben, wie sie sind. up: 0 = +Z, 1 = +Y, 2 = −Z, 3 = −Y.", "ring=0"],
+  ["POST", "/api/up_here", "", "Wählt die Oben-Achse aus der Lage, in der die Kamera gerade ist."],
+  ["POST", "/api/image", "bright=-63…63 contrast=32…255 sat=0…120 sharp=0…255 ae=20…200 · reset=1 · testbar=0|1", "Bildregler des Sensors (Helligkeit, Kontrast, Sättigung in %, Schärfe, Ziel der Belichtung). Fehlende Werte bleiben, Werte außerhalb werden begrenzt. reset=1 setzt die Werte der Kamera, testbar schaltet die Farbbalken. img.failed im Status: Der Sensor hat sie nicht übernommen.", "bright=10&sat=120"],
+  ["POST", "/api/cam", "wb=0|1|2 wb_r=1…63 wb_b=1…63 gain=0…127 exp_max=0…20 jpeg_kb=8…17 denoise=0|1 negative=0|1 ae_lock=0|1", "Kamera-Einstellungen. wb: 0 Auto (eng um das LED-Licht), 1 Auto weit, 2 fest mit wb_r und wb_b (fehlen sie, die gerade gemessenen). gain: 0 Auto, sonst feste Verstärkung. exp_max: längste Belichtung in Stufen, 0 = Standard (3). jpeg_kb: Ziel der JPEG-Größe, 15 = Standard. ae_lock: Belichtung und Verstärkung anhalten, nicht gespeichert. live_r und live_b im Status: der Weißabgleich gerade. Fehlende Werte bleiben. reset=1 bei /api/image setzt auch das alles zurück.", "jpeg_kb=11"],
+  ["POST", "/api/wb_here", "", "Weißabgleich auf der weißen Fläche vor der Kamera messen und fest einstellen. Antwort nach etwa 2 s mit wb_r und wb_b."],
+  ["POST", "/api/freeze", "on=0|1", "Standbild: Die Seite und der Stream (OBS) zeigen ein angehaltenes Bild, /snap.jpg liefert es auch. Ohne on wird umgeschaltet, frozen im Status.", "on=1"],
+  ["POST", "/api/button", "photo=0|1", "Was einmaliges Drücken der Kamera-Taste macht: 0 Standbild, 1 Foto für die Webseite (nur wenn eine Seite offen ist, sonst Standbild).", "photo=1"],
+  ["POST", "/api/photo_done", "seq=N", "Gibt das Foto Nummer N frei, das die Taste aufgenommen hat (im Status: photo_seq Nummer, photo_pending wartet). Die Seite macht das nach dem Laden von /snap.jpg selbst."],
+  ["POST", "/api/power", "off_min=0…240", "Selbst ausschalten im Akkubetrieb nach so vielen Minuten ohne Zuschauer (RTSP, Seite im Vordergrund, Klicks), 0 = nie.", "off_min=30"],
+  ["POST", "/api/log", "lmac=0|1", "WLAN-Statistik der Funk-Bibliothek im Log an oder aus.", "lmac=0"],
+  ["POST", "/api/off", "", "Schaltet die Kamera aus. Am Ladekabel bleibt sie an, die Antwort hat dann usb=1."],
+  ["POST", "/api/reboot", "", "Startet die Kamera neu."],
+  ["POST", "/api/setup", "", "Startet neu ins Einrichtungs-WLAN, das Heimnetz bleibt gespeichert."],
+  ["POST", "/api/forget", "", "Löscht das Heimnetz samt Passwort und startet ins Einrichtungs-WLAN."],
+  ["POST", "/wifi", "ssid=… pass=…", "Speichert ein neues Heimnetz und startet neu (Formular wie auf dieser Seite).", "ssid=MeinNetz&pass=geheim123"],
+];
+function curlFor(verb, path, ex) {
+  const base = "http://" + ip();
+  // double quotes: work in bash, zsh (? and & would be special) and the Windows command line
+  if (verb == "GET") return "curl " + (path == "/snap.jpg" ? "-o bild.jpg " : "") + '"' + base + path + (ex ? "?" + ex : "") + '"';
+  return "curl -X POST " + (ex ? '-d "' + ex + '" ' : "") + base + path;
+}
+function renderInfo(m) {
+  const base = ip();
+  m.appendChild(card("link", "Adressen", h("span", {class: "mono muted", text: base}),
+    h("label", {class: "k", text: "Live-Bild (RTSP, MJPEG über RTP, 640 × 480) für OBS, VLC, ffplay"}), copyRow("rtsp://" + base + ":7070/webcam"),
+    h("label", {class: "k", style: "margin-top:10px", text: "Einzelbild (JPEG)"}), copyRow("http://" + base + "/snap.jpg"),
+    h("label", {class: "k", style: "margin-top:10px", text: "Diese Seite"}), copyRow("http://" + base + "/"),
+    S && S.wifi.mode == "sta" ? h("p", {class: "muted", style: "margin:4px 0 0", text: "Löst der Router Namen auf, geht auch http://" + S.wifi.host + "/."}) : null,
+    h("label", {class: "k", style: "margin-top:10px", text: "Log über WLAN (TCP-Port 9000, ohne Ende)"}), copyRow("nc " + base + " 9000")));
+  m.appendChild(card("stream", "OBS, VLC, ffplay", null,
+    h("p", {style: "margin-top:0", text: "OBS: Quellen → + → Medienquelle, „Lokale Datei“ aus, als Eingabe die RTSP-Adresse, Netzwerkpuffer 0 MB, Hardwaredekodierung aus. Für wenig Verzug ins Feld „FFmpeg-Optionen“:"}),
+    copyRow(OBS_OPTS),
+    h("label", {class: "k", style: "margin-top:10px", text: "VLC mit wenig Verzug"}), copyRow("vlc --network-caching=100 --avcodec-hw=none rtsp://" + base + ":7070/webcam"),
+    h("label", {class: "k", style: "margin-top:10px", text: "ffplay"}), copyRow("ffplay -fflags nobuffer -flags low_delay -framedrop rtsp://" + base + ":7070/webcam")));
+  const tb = h("tbody");
+  API.forEach(([verb, path, params, desc, ex]) => tb.appendChild(h("tr", {},
+    h("td", {class: "m"}, h("span", {class: "verb" + (verb == "POST" ? " post" : ""), text: verb}), " ", h("span", {class: "mono", text: path})),
+    h("td", {}, params ? h("div", {class: "mono", text: params}) : h("span", {class: "muted", text: "–"}),
+      h("div", {class: "ex"}, copyRow(curlFor(verb, path, ex)))),
+    h("td", {class: "d", text: desc}))));
+  const sec = card("code", "HTTP-Schnittstelle", h("span", {class: "muted", text: API.length + " Aufrufe"}),
+    h("p", {style: "margin-top:0", class: "muted", text: "POST-Werte als Formular (application/x-www-form-urlencoded). Antworten als JSON mit ok und msg. Andere Webseiten dürfen nichts ändern (Origin-Prüfung), Skripte mit curl schon. In der Windows PowerShell curl.exe statt curl schreiben."}),
+    h("table", {class: "api"}, h("thead", {}, h("tr", {}, h("th", {text: "Aufruf"}), h("th", {text: "Werte und Beispiel"}), h("th", {class: "d", text: "Was er tut"}))), tb));
+  sec.classList.add("span");
+  m.appendChild(sec);
+}
+
+// ---------- actions ----------
+// Only the changed values go to the camera, it keeps the others (a ring switched with the button meanwhile, a slider set a moment ago)
+const formOf = o => Object.keys(o).map(k => k + "=" + +o[k]).join("&");
+function overlay(s) {   // settings not yet answered by the camera, over a status that may be older
+  Object.assign(s.view, pend.view);
+  Object.assign(s.img, pend.img);
+  if (Object.keys(pend.img).some(k => k != "testbar")) s.img.custom = 1;
+  if (s.cam) { Object.assign(s.cam, pend.cam); if (Object.keys(pend.cam).some(k => k != "ae_lock")) s.cam.custom = 1; }
+  if (pendFrozen !== null) s.frozen = pendFrozen;
+}
+function settle(p, change) { for (const k in change) if (p[k] === change[k]) delete p[k]; }
+function setView(change) {
+  if (!S) return;
+  Object.assign(pend.view, change); Object.assign(S.view, change);   // shown at once; the camera applies it within 200 ms
+  renderRibbon(); redrawPage();
+  enqueue(async () => {
+    const r = await post("/api/view", formOf(change));
+    settle(pend.view, change);
+    setMsg("bild", r.ok ? "" : "Nicht übernommen: " + r.msg, "is-warn");
+    poll();
+  });
+}
+function setBtn(v) {
+  enqueue(async () => {
+    const r = await post("/api/button", "photo=" + v);
+    setMsg("bild", r.ok ? "" : r.active ? r.msg : "Nicht übernommen: " + r.msg, "is-warn");
+    ribbonSig = "";
+    poll();
+  });
+}
+function upHere() {
+  enqueue(async () => {
+    const r = await post("/api/up_here");
+    setMsg("bild", r.ok ? "Gemerkt: oben ist jetzt " + UP[r.up] + "." : "Nicht übernommen: " + r.msg, r.ok ? "" : "is-warn");
+    poll();
+  });
+}
+function setCam(change) {
+  if (!S || !S.cam) return;
+  Object.assign(pend.cam, change);
+  if (!("ae_lock" in change)) { Object.assign(S.cam, change); S.cam.custom = 1; } else Object.assign(S.cam, change);
+  renderRibbon(); redrawPage();
+  enqueue(async () => {
+    const r = await post("/api/cam", formOf(change));
+    settle(pend.cam, change);
+    setMsg("img", r.ok ? "" : "Nicht übernommen: " + r.msg, "is-warn");
+    poll();
+  });
+}
+let wbBusy = 0;
+async function wbHere() {
+  if (wbBusy) return;
+  if (!await ask("Weißabgleich messen?", "Richte die Kamera auf etwas Weißes, zum Beispiel ein Blatt Papier, und drücke dann Messen. Es dauert etwa 2 s.", "Messen", false, true)) return;
+  wbBusy = 1;
+  enqueue(async () => {
+    setMsg("img", "Weißabgleich läuft, etwa 2 s …", "is-accent");
+    const r = await post("/api/wb_here");
+    wbBusy = 0;
+    setMsg("img", r.ok ? "Weißabgleich fest: Rot " + r.wb_r + ", Blau " + r.wb_b + "." + (r.edge ? " Der Wert liegt am Rand des Bereichs: War das wirklich weiß?" : "") : "Weißabgleich nicht möglich: " + r.msg, r.ok && !r.edge ? "" : "is-warn", r.ok && !r.edge ? 8000 : 0);
+    poll();
+  });
+}
+function setFreeze(on) {
+  if (!S) return;
+  S.frozen = pendFrozen = on; S.frozen_s = 0; renderRibbon(); renderPicState();
+  enqueue(async () => {
+    const r = await post("/api/freeze", "on=" + on);
+    if (pendFrozen === on) pendFrozen = null;
+    if (!r.ok && S) S.frozen = on ? 0 : 1;
+    setMsg("bild", r.ok ? "" : r.msg, "is-warn");
+    if (r.ok) snapNext(0, true);
+    poll();
+  });
+}
+function setImage(change) {
+  if (!S) return;
+  if (change.reset) { for (const k in pend.img) if (k != "testbar") delete pend.img[k]; pend.cam = {}; }
+  else { Object.assign(pend.img, change); Object.assign(S.img, change); if (!("testbar" in change)) S.img.custom = 1; }
+  renderRibbon();
+  enqueue(async () => {
+    const r = await post("/api/image", formOf(change));
+    settle(pend.img, change);
+    setMsg("img", r.ok ? "" : "Nicht übernommen: " + r.msg, "is-warn");
+    poll();
+  });
+}
+function setOffMin(v) {
+  enqueue(async () => { const r = await post("/api/power", "off_min=" + v); setMsg("geraet", r.ok ? "" : (r.active ? r.msg : "Nicht übernommen: " + r.msg), "is-warn"); ribbonSig = ""; poll(); });
+}
+function setLmac(on) {
+  enqueue(async () => { const r = await post("/api/log", "lmac=" + on); setMsg("log", r.ok ? "" : (r.active ? r.msg : "Nicht übernommen: " + r.msg), "is-warn"); poll(); });
+}
+async function confirmPost(title, text, action, url) {
+  if (!await ask(title, text, action)) return;
+  const r = await post(url);
+  if (r.ok && r.usb) setMsg("top", r.msg, "is-accent", 10000);   // /api/off with the charging cable in: it stays on
+  else if (r.ok) {
+    restarting = url == "/api/off" ? "off" : "reboot"; restartUp = S ? S.up : 0; restartAt = performance.now();
+    setMsg("top", url == "/api/off" ? "Die Kamera schaltet aus …" : "Die Kamera startet neu …", "is-accent");
+  }
+  else setMsg("top", "Fehler: " + r.msg, "is-bad");
+}
+
+// ---------- page ----------
+function renderPage() {
+  const m = clear($("page"));
+  m.className = tab == "log" ? "wide" : tab == "bild" ? "bild" : "";
+  m.appendChild(h("section", {class: "card span", id: "top-card", hidden: !msg.top}, h("div", {class: "card-body", style: "padding-top:2px"}, note("top"))));
+  if (!S) { m.appendChild(h("div", {class: "empty card span", text: "Verbinde mit der Kamera …"})); return; }
+  if (S.wifi.mode == "ap" && tab != "wlan")   // the setup Wi-Fi: on a phone the tab names are hidden
+    m.appendChild(h("section", {class: "card span"}, h("div", {class: "card-body"}, h("p", {class: "note is-accent", style: "margin:0"},
+      "Einrichtung: Das Heimnetz wird im Reiter ", h("a", {href: "#wlan", "data-k": "ap-link", style: "color:inherit;font-weight:600"}, "WLAN"), " gewählt."))));
+  ({bild: renderBild, fotos: renderFotos, geraet: renderGeraet, wlan: renderWlan, log: renderLogTab, info: renderInfo})[tab](m);
+}
+// keeps keyboard focus and the scroll position (on phones the layout of an empty page would move it to the top)
+function redrawPage() {
+  const p = $("page"), k = focusKey(p), y = window.scrollY;
+  renderPage(); restoreFocus(p, k);
+  if (window.scrollY != y) window.scrollTo(0, y);
+}
+const pressing = () => pressAt && Date.now() - pressAt < 5000;
+const fullOn = () => !!(document.fullscreenElement || document.webkitFullscreenElement || ($("pic") && $("pic").classList.contains("fill")));
+function pageBusy() {   // no redraw: it would end the full screen picture, a drag, a click, or the typing in the form
+  const a = document.activeElement;
+  return dragging || pressing() || fullOn() || !!(a && a.closest && a.closest("#page") && (a.closest("form") || (a.tagName == "INPUT" && a.type == "text")));
+}
+const ribbonBusy = () => dragging || pressing() || (document.activeElement && document.activeElement.tagName == "SELECT");
+async function poll() {
+  let s;
+  try { s = await (await fetch("/api/status" + (document.hidden ? "" : "?vis=1"), {cache: "no-store", signal: giveUp(4000)})).json(); }
+  catch (e) { if (S) S.offline = 1; $("chips").textContent = "keine Verbindung"; return; }
+  // started again since the click: its uptime is lower, or shorter than the time since the click (switched on again later)
+  if (restarting && (s.up < restartUp || s.up * 1000 < performance.now() - restartAt)) { restarting = false; setMsg("top", ""); }
+  else if (restarting == "off" && performance.now() - restartAt > 8000) { restarting = false; setMsg("top", "Die Kamera läuft noch: Am Ladekabel bleibt sie an.", "is-accent", 10000); }
+  const first = !S;
+  overlay(s);
+  // the shown picture is from another freeze state (the camera button, or the preview was off): fetch what it holds now
+  if (S && preview.src && preview.fz !== !!s.frozen && !preview.loading && !preview.err) snapNext(0, true);
+  S = s;
+  photoCheck(s);
+  if (first && s.wifi.mode == "ap" && !location.hash) go("wlan", true);   // opened by the captive portal: straight to the setup
+  renderChips();
+  if (first || !ribbonBusy()) renderRibbon();
+  if (galleryLater && !pageBusy()) { galleryLater = 0; if (!ribbonBusy()) renderRibbon(); if (tab == "fotos") redrawPage(); }
+  // redraw the live parts, but not while the user types, drags or reads the log; in photo mode (a status every 0.6 s) at most every 2 s
+  const quick = S && S.btn_photo && performance.now() - lastRedraw < 1900;
+  if (first || ((tab == "bild" || tab == "geraet" || tab == "wlan") && !pageBusy() && !quick)) {
+    lastRedraw = performance.now();
+    redrawPage();
+  }
+}
+async function pollHistory() { try { H = await (await fetch("/api/history", {cache: "no-store"})).json(); } catch (e) {} }
+let wasMulti = null;
+addEventListener("resize", () => { const x = sideMulti(); if (tab == "bild" && wasMulti !== null && x != wasMulti && !pageBusy()) redrawPage(); wasMulti = x; });
+addEventListener("hashchange", () => { const t = location.hash.slice(1); if (TABS.some(x => x.id == t)) go(t); });
+addEventListener("pageshow", () => { const b = $("save"); if (b) { b.disabled = false; b.textContent = "Speichern und verbinden"; } });
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { poll(); snapNext(0); logPoll(); } });
+
+galleryLoad();
+renderTabs(); renderRibbon(); renderPage();
+poll().then(() => { snapNext(0); logPoll(); });
+pollHistory();
+// In photo mode the page asks twice a second, so a photo from the camera button is fetched quickly and the next press
+// can come; otherwise every 2 s.
+function pollLoop() {
+  setTimeout(async () => { try { await poll(); } catch (e) {} pollLoop(); }, S && S.btn_photo && !document.hidden ? 600 : 2000);
+}
+pollLoop();
+setInterval(pollHistory, 10000);
+setInterval(renderPicState, 1000);
+loadScan(false);
+</script>
+</body>
+</html>
