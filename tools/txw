@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# EarCam: txwprog.py (Dump und Flash der Kamera über den ESP32-C3) mit der Python-Umgebung aus .idf.
+#
+#   tools/txw id                          Chip-Kennung und Flash-ID der Kamera lesen
+#   tools/txw dump lokal/dumps/stock1.bin       1 MB Original-Firmware sichern (~5 min)
+#
+# Immer dabei: --wdt-off (Watchdog der Original-Firmware aus) und --taixin-init (Vorbereitung wie
+# T-Heads DebugServer). Dafür muss die Ein/Aus-Taste der Kamera die ganze Zeit gedrückt bleiben,
+# sonst geht sie aus. Danach steht die Kamera, bis sie aus- und wieder eingeschaltet wird.
+#
+# Den C3 sucht das Skript über seine USB-Kennung; anderer Port: TXW_PORT=/dev/ttyACMx tools/txw id
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PY="$(ls "$ROOT"/.idf/tools/python_env/idf*_env/bin/python 2>/dev/null | head -n 1 || true)"
+if [ -z "$PY" ]; then
+    echo "Python-Umgebung fehlt. Bitte zuerst ./setup.sh ausführen." >&2
+    exit 1
+fi
+PORT="${TXW_PORT:-$(ls /dev/serial/by-id/usb-Espressif* 2>/dev/null | head -n 1 || true)}"
+if [ -z "$PORT" ]; then
+    echo "Kein ESP32-C3 gefunden. USB anstecken oder TXW_PORT=/dev/ttyACMx setzen." >&2
+    exit 1
+fi
+exec "$PY" "$ROOT/tools/txwprog.py" --port "$PORT" --wdt-off --taixin-init "$@"

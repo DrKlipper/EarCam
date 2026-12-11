@@ -1,0 +1,15 @@
+CONFIG_IDF_TARGET="esp32c3"
+
+# Der USB-Port des C3 (USB-Serial-JTAG) gehört dem Programmer-Protokoll: keine Konsole darauf,
+# auch nicht als Zweitausgabe (in ESP-IDF 6.1 sonst standardmäßig an)
+CONFIG_ESP_CONSOLE_NONE=y
+CONFIG_ESP_CONSOLE_SECONDARY_NONE=y
+CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+CONFIG_BOOTLOADER_LOG_LEVEL_WARN=y
+
+# delay(1) im Protokoll soll 1 ms warten, nicht einen 10-ms-Tick
+CONFIG_FREERTOS_HZ=1000
+
+# Lange Bit-Banging-Schleifen (z. B. !jbrute) belegen die CPU absichtlich
+CONFIG_ESP_TASK_WDT_INIT=n
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=8192

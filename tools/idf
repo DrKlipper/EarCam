@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+# EarCam: idf.py mit der projekteigenen ESP-IDF-Umgebung aufrufen, ohne vorher etwas zu aktivieren.
+#
+#   tools/idf build                 Programmer-Firmware für den ESP32-C3 bauen
+#   tools/idf flash                 auf den C3 flashen (Port wird selbst gesucht)
+#   tools/idf menuconfig            Einstellungen
+#
+# Läuft im Ordner src/programmer/, egal von wo aus aufgerufen; gebaut wird nach build/programmer/.
+# Vorher einmal ./setup.sh.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ ! -f "$ROOT/.idf/esp-idf/export.sh" ]; then
+    echo "ESP-IDF fehlt. Bitte zuerst ./setup.sh ausführen." >&2
+    exit 1
+fi
+
+# Nichts außerhalb des Projektordners ablegen
+export IDF_TOOLS_PATH="$ROOT/.idf/tools"
+export IDF_COMPONENT_CACHE_PATH="$ROOT/.idf/cache/components"
+export PIP_CACHE_DIR="$ROOT/.idf/cache/pip"
+# Das Setup installiert absichtlich nicht alle Werkzeuge (siehe tools/versions.env).
+export IDF_SKIP_TOOLS_CHECK=1
+
+# ESP-IDF sucht seine Python-Umgebung nach der Version des Python, das es im Pfad zuerst findet. Hat
+# setup.sh ein anderes benutzt (das eigene in .python/ oder ein python3.12 neben einem zu alten python3),
+# fände es sie nicht. Deshalb steht die Umgebung selbst vorn im Pfad.
+envbin="$(ls -d "$IDF_TOOLS_PATH"/python_env/idf*_env/bin 2>/dev/null | head -n 1 || true)"
+[ -n "$envbin" ] && PATH="$envbin:$PATH"
+
+# export.sh verträgt "set -eu" nicht. Seine Statusmeldungen erscheinen nur, wenn es scheitert.
+log="$ROOT/.idf/export.log"
+set +eu
+. "$ROOT/.idf/esp-idf/export.sh" > "$log" 2>&1
+rc=$?
+set -eu
+if [ "$rc" != 0 ]; then
+    cat "$log" >&2
+    echo "ESP-IDF ließ sich nicht aktivieren (export.sh)." >&2
+    exit "$rc"
+fi
+
+# Ohne -p den C3 SuperMini über seine USB-Kennung suchen
+args=("$@")
+if [ -z "${ESPPORT:-}" ]; then
+    port="$(ls /dev/serial/by-id/usb-Espressif* 2>/dev/null | head -n 1 || true)"
+    [ -n "$port" ] && export ESPPORT="$port"
+fi
+
+cd "$ROOT/src/programmer"
+exec idf.py -B "$ROOT/build/programmer" "${args[@]}"
