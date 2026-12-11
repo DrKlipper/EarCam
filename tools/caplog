@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# EarCam: Log der Kamera aufzeichnen und live anzeigen (tools/txwlog.py).
+#
+#   tools/caplog [SEKUNDEN] [DATEI]     Standard: 60 s nach lokal/logs/boot-<Datum>-<Zeit>.log
+#
+# Starten, dann die Kamera neu starten. Die Logs enthalten MAC und WLAN-Namen der Umgebung: nicht veröffentlichen.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PY="$(ls "$ROOT"/.idf/tools/python_env/idf*_env/bin/python 2>/dev/null | head -n 1 || true)"
+if [ -z "$PY" ]; then
+    echo "Python-Umgebung fehlt. Bitte zuerst ./setup.sh ausführen." >&2
+    exit 1
+fi
+PORT="${TXW_PORT:-$(ls /dev/serial/by-id/usb-Espressif* 2>/dev/null | head -n 1 || true)}"
+if [ -z "$PORT" ]; then
+    echo "Kein ESP32-C3 gefunden. USB anstecken oder TXW_PORT=/dev/ttyACMx setzen." >&2
+    exit 1
+fi
+exec "$PY" "$ROOT/tools/txwlog.py" --port "$PORT" "$@"

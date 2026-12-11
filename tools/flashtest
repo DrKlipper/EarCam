@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# EarCam: Schreibtest des Programmieradapters im freien Flash-Bereich. Die Original-Firmware bleibt unberührt.
+#
+#   tools/flashtest
+#
+# Strom: Vor dem Flash-Zugriff setzt tools/txw die Peripherie zurück (ohne das stürzt flashInit ab), und das
+# löscht die Selbsthaltung. Also entweder das USB-Ladekabel der Kamera einstecken (Ladegerät, nicht der PC)
+# oder die Ein/Aus-Taste die ganzen rund 4 Minuten gedrückt halten.
+#
+# Schreibt 64 KB Zufallsmuster nach 0x0B0000 (in der Original-Firmware leer, docs/protokoll.md Abschnitt 13
+# und 21), liest sie zurück und vergleicht, löscht den Block wieder und prüft, dass er leer ist. Danach
+# einmal komplett sichern und mit dem Backup vergleichen:
+#   tools/txw dump lokal/dumps/after-flashtest.bin && cmp lokal/dumps/after-flashtest.bin lokal/dumps/stock-backup.bin
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ADDR=0x0B0000
+SIZE=65536
+WORK="$ROOT/lokal/dumps/flashtest"
+mkdir -p "$WORK"
+# Python (nur Standardbibliothek): das des Systems, sonst das von setup.sh
+PY="$(command -v python3 || ls "$ROOT"/.python/bin/python3 "$ROOT"/.idf/tools/python_env/idf*_env/bin/python 2>/dev/null | head -n 1 || true)"
+[ -n "$PY" ] || { echo "Python fehlt. Bitte zuerst ./setup.sh ausführen." >&2; exit 1; }
+
+if [ -f "$ROOT/lokal/dumps/stock-backup.bin" ]; then
+    "$PY" - "$ROOT/lokal/dumps/stock-backup.bin" "$ADDR" "$SIZE" <<'EOF'
+import sys
+d = open(sys.argv[1], "rb").read()
+a, n = int(sys.argv[2], 0), int(sys.argv[3])
+if d[a:a + n] != b"\xff" * n:
+    sys.exit(f"0x{a:06x}..0x{a + n - 1:06x} is not blank in the backup: not a free area, stopping")
+print(f"0x{a:06x}..0x{a + n - 1:06x} is blank in the backup: free area, ok")
+EOF
+fi
+
+"$PY" - "$WORK" "$SIZE" <<'EOF'
+import random, sys
+w, n = sys.argv[1], int(sys.argv[2])
+open(f"{w}/pattern.bin", "wb").write(random.Random(816).randbytes(n))   # fixed seed: same pattern every run
+open(f"{w}/blank.bin", "wb").write(b"\xff" * n)
+EOF
+
+echo; echo "== 1/4 write the test pattern"
+"$ROOT/tools/txw" "$@" write "$WORK/pattern.bin" --addr "$ADDR" --no-chip-erase --yes
+echo; echo "== 2/4 read it back"
+"$ROOT/tools/txw" "$@" dump "$WORK/readback.bin" --addr "$ADDR" --size "$SIZE"
+cmp "$WORK/pattern.bin" "$WORK/readback.bin"
+echo "pattern read back identical"
+echo; echo "== 3/4 erase the block again"
+"$ROOT/tools/txw" "$@" write "$WORK/blank.bin" --addr "$ADDR" --no-chip-erase --yes
+echo; echo "== 4/4 check that it is blank"
+"$ROOT/tools/txw" "$@" dump "$WORK/after.bin" --addr "$ADDR" --size "$SIZE"
+cmp "$WORK/blank.bin" "$WORK/after.bin"
+echo
+echo "Write test passed: erase, write, read back and erase again all work. 0x${ADDR#0x} is blank again."

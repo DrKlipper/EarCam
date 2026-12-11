@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# EarCam: Pins der Kamera per Debugger erkunden, ohne zu flashen (tools/txwpoke.py).
+#
+#   tools/poke gpio | blink | buttons [s] | i2c | i2cread cam|gs ADDR REG [N] | off
+#
+# Kein Peripherie-Reset: Die Kamera bleibt an, ohne dass eine Taste gehalten werden muss.
+# Danach steht ihre CPU, bis "tools/poke off" sie ausschaltet.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+PY="$(ls "$ROOT"/.idf/tools/python_env/idf*_env/bin/python 2>/dev/null | head -n 1 || true)"
+if [ -z "$PY" ]; then
+    echo "Python-Umgebung fehlt. Bitte zuerst ./setup.sh ausführen." >&2
+    exit 1
+fi
+PORT="${TXW_PORT:-$(ls /dev/serial/by-id/usb-Espressif* 2>/dev/null | head -n 1 || true)}"
+if [ -z "$PORT" ]; then
+    echo "Kein ESP32-C3 gefunden. USB anstecken oder TXW_PORT=/dev/ttyACMx setzen." >&2
+    exit 1
+fi
+exec "$PY" "$ROOT/tools/txwpoke.py" --port "$PORT" "$@"

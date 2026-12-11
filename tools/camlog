@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# EarCam: Log der Kamera live ansehen und mitschreiben, ohne Zeitlimit (DP-Pad der Kamera -> GPIO20 des C3).
+#
+#   tools/camlog            Log ansehen, Strg+C beendet; die Aufzeichnung landet in lokal/logs/boot-<Datum>-<Zeit>.log
+#
+# Das ist tools/caplog ohne Zeitlimit (tools/txwlog.py). Früher war hier Miniterm: Das schaltet aber das
+# Durchreichen im Programmer nicht ein (!log 1, das tools/caplog am Ende wieder ausschaltet), und es kann
+# beim Öffnen des Ports über DTR/RTS den C3 in seinen Download-Modus werfen.
+# Der C3 hat nur eine serielle USB-Schnittstelle: camlog und tools/txw gehen nicht gleichzeitig.
+# Anderer Port: TXW_PORT=/dev/ttyACMx tools/camlog
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+exec "$ROOT/tools/caplog" 0 "$@"
