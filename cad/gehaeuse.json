@@ -1,0 +1,1883 @@
+{
+ "commands": [
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "platine_b",
+    "expression": "10.7 mm",
+    "comment": "Platine: Breite (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "platine_d",
+    "expression": "1.0 mm",
+    "comment": "Platine: Dicke (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "platine_l",
+    "expression": "87.0 mm",
+    "comment": "Platine: Länge ohne die herausragende USB-Buchse (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "usb_ueber",
+    "expression": "1.6 mm",
+    "comment": "so weit ragt die USB-Buchse hinten über die Platine hinaus (88,6 über alles minus 87,0) (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "usb_b",
+    "expression": "8.94 mm",
+    "comment": "USB-C-Buchse: Breite (Norm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "usb_h",
+    "expression": "3.26 mm",
+    "comment": "USB-C-Buchse: Höhe (Norm)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "usb_z",
+    "expression": "-(platine_d + usb_h / 2)",
+    "comment": "Mitte der USB-Buchse, gemessen von der Bauteilseite der Platine: Die Buchse sitzt auf der Akkuseite und ist dort 3,3 mm hoch (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "akku_b",
+    "expression": "9.0 mm",
+    "comment": "Akku: Breite (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "akku_d",
+    "expression": "4.5 mm",
+    "comment": "Akku: Dicke (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "akku_l",
+    "expression": "40 mm",
+    "comment": "Akku: Länge (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "akku_x",
+    "expression": "8 mm",
+    "comment": "Akku: Beginn hinter der USB-Buchse (Foto)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "usb_l",
+    "expression": "7.3 mm",
+    "comment": "USB-C-Buchse: Länge (Foto)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "ring_d",
+    "expression": "14.0 mm",
+    "comment": "Kamerakopf: Durchmesser des Rings (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "ring_dicke",
+    "expression": "1.2 mm",
+    "comment": "Kamerakopf: Dicke des Rings (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "flex_l",
+    "expression": "2.4 mm",
+    "comment": "Flexkabel: freie Länge zwischen Platinenende und Kamerakopf, gestreckt (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "ring_gestreckt",
+    "expression": "4.0 mm",
+    "comment": "Platinenende bis Rückseite des Rings bei gestrecktem Flexkabel (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "kegel_d",
+    "expression": "12.0 mm",
+    "comment": "Kamerakopf: Durchmesser direkt vor dem Ring (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "nabe_d",
+    "expression": "10.0 mm",
+    "comment": "Kamerakopf: Durchmesser direkt hinter dem Ring (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "nabe_l",
+    "expression": "ring_gestreckt - flex_l",
+    "comment": "Kamerakopf: Länge der Nabe hinter dem Ring (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "kegel_l",
+    "expression": "10.4 mm",
+    "comment": "Kamerakopf: Länge des Kegels vor dem Ring (Foto)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "rohr_d",
+    "expression": "3.15 mm",
+    "comment": "Kamerakopf: Durchmesser des Rohrs (Foto)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "rohr_l",
+    "expression": "28.6 mm",
+    "comment": "Kamerakopf: Länge des Rohrs (Foto)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "bauteile_h",
+    "expression": "3.2 mm",
+    "comment": "Platz über der Platine. Der Taster ist mit 2,2 mm das höchste Bauteil (Messschieber), der Kragen des Knopfs darüber braucht 3,15 mm (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "stecker_h",
+    "expression": "3.3 mm",
+    "comment": "Höhe von Akku-Stecker und USB-Buchse über der Akkuseite der Platine (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "stecker_x0",
+    "expression": "53 mm",
+    "comment": "Beginn der Zone mit Steckern auf der Platinenrückseite (Foto)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "stecker_x1",
+    "expression": "80 mm",
+    "comment": "Ende dieser Zone (Foto)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "taster_x",
+    "expression": "13.5 mm",
+    "comment": "Taster: Mitte, gemessen vom Platinenende am Kamerakopf (Hinterkante bei 15 mm, 3 mm lang) (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "taster_l",
+    "expression": "3.0 mm",
+    "comment": "Taster: Länge entlang der Platine (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "taster_b",
+    "expression": "4.0 mm",
+    "comment": "Taster: Breite quer zur Platine (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "taster_y",
+    "expression": "0 mm",
+    "comment": "Taster: Mitte quer zur Platine (0 = mittig) (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "taster_h",
+    "expression": "1.6 mm",
+    "comment": "Taster: Höhe des Tasterkörpers über der Platine, ohne Stößel (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "stoessel_d",
+    "expression": "1.7 mm",
+    "comment": "Taster: Durchmesser des Stößels (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "stoessel_h",
+    "expression": "0.6 mm",
+    "comment": "Taster: so weit steht der Stößel aus dem Tasterkörper (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "led_abstand",
+    "expression": "2.5 mm",
+    "comment": "LEDs: von der Tastermitte bis zur LED-Mitte, je eine vor und hinter dem Taster (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "spiel",
+    "expression": "0.2 mm",
+    "comment": "Luft zwischen Teil und Gehäuse, je Seite (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "wand",
+    "expression": "1.6 mm",
+    "comment": "Wandstärke (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "boden",
+    "expression": "1.4 mm",
+    "comment": "Stärke des Bodens unter dem Akku (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "radius",
+    "expression": "4.0 mm",
+    "comment": "Rundung der Längskanten (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "rampe",
+    "expression": "8.0 mm",
+    "comment": "Länge des Anstiegs vom flachen Griff zum Kopf (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "falz_b",
+    "expression": "1.2 mm",
+    "comment": "Falz: Stärke des Stegs (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "falz_h",
+    "expression": "2.6 mm",
+    "comment": "Falz: Höhe des Stegs (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "wulst",
+    "expression": "0.42 mm",
+    "comment": "Rastwulst: so weit steht sie aus dem Steg (mehr = rastet fester) (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "wulst_l",
+    "expression": "8 mm",
+    "comment": "Rastwulst: Länge (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "feder_l",
+    "expression": "24 mm",
+    "comment": "Federsteg: freie Länge (länger = rastet weicher) (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "feder_spalt",
+    "expression": "1.0 mm",
+    "comment": "Federsteg: Spalt darunter, damit er frei federt. Der Steg wird als Brücke gedruckt und darf etwas durchhängen (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "schicht",
+    "expression": "0.2 mm",
+    "comment": "Schichthöhe beim Druck, für die Stufen am Knopfloch (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "service_b",
+    "expression": "5.4 mm",
+    "comment": "Öffnung für die Buchsenleiste 4 x 1,27 mm: Breite. Die Leiste braucht etwa 5,2 mm, dazu 0,1 mm Luft je Seite (Messschieber)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "service_h",
+    "expression": "2.4 mm",
+    "comment": "Öffnung für die Buchsenleiste: Höhe (die Leiste liegt auf der Platine und ist 2,2 mm stark) (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "service_z",
+    "expression": "1.2 mm",
+    "comment": "Öffnung für die Buchsenleiste: Mitte, gemessen von der Trennebene (über der Platine, der USB-Buchse gegenüber) (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "kabel_x",
+    "expression": "40 mm",
+    "comment": "Kabelkanal für die vier Drähte der Buchsenleiste: Mitte, gemessen vom Platinenende am Kamerakopf (Vorgabe)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "kabel_l",
+    "expression": "4.0 mm",
+    "comment": "Kabelkanal: Länge entlang der Platine (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "flex_b",
+    "expression": "6.0 mm",
+    "comment": "Durchgang für das Flexkabel im Schott vor der Platine: Breite (das Kabel ist 3 bis 4 mm breit) (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "flex_stauchung",
+    "expression": "0.4 mm",
+    "comment": "um so viel sitzt der Kamerakopf näher an der Platine, damit das Flexkabel nie auf Zug kommt (mehr als das Spiel von Platine und Ring zusammen) (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "knopf_b",
+    "expression": "5.0 mm",
+    "comment": "Knopf: Breite des Teils, das aus dem Deckel schaut (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "knopf_l",
+    "expression": "8.5 mm",
+    "comment": "Knopf: Länge entlang der Platine. Er reicht über beide LEDs, sie leuchten durch ihn (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "knopf_kragen",
+    "expression": "1.2 mm",
+    "comment": "Knopf: so weit steht der Kragen ringsum über, er hält den Knopf im Deckel (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "knopf_kragen_h",
+    "expression": "0.6 mm",
+    "comment": "Knopf: Mindeststärke des Kragens (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "knopf_ueber",
+    "expression": "0.4 mm",
+    "comment": "Knopf: so weit steht er aus dem Deckel (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "knopf_spiel",
+    "expression": "0.25 mm",
+    "comment": "Knopf: Luft ringsum im Loch des Deckels (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "knopf_hub",
+    "expression": "0.4 mm",
+    "comment": "Knopf: Luft zwischen Kragen und Deckel, mehr als der Tastweg (Entwurf)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "usb_ende",
+    "expression": "platine_l + usb_ueber",
+    "comment": "Vorderkante der USB-Buchse bis zum Platinenende am Kamerakopf (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "breite",
+    "expression": "ring_d + 2 * (spiel + 1.25 mm)",
+    "comment": "Außenbreite: der Ring plus Nutgrund (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "hoehe_u",
+    "expression": "ring_d / 2 + spiel + 0.6 mm",
+    "comment": "Trennebene bis Boden: der Ring muss hineinpassen (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "hoehe_o",
+    "expression": "bauteile_h + wand",
+    "comment": "Trennebene bis Oberseite des Griffs (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "ring_abstand",
+    "expression": "ring_gestreckt - flex_stauchung",
+    "comment": "Platinenende bis Rückseite des Rings im Gehäuse (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "ring_x",
+    "expression": "usb_ende + ring_abstand",
+    "comment": "Lage der Ring-Rückseite (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "laenge",
+    "expression": "ring_x + ring_dicke + spiel + wand",
+    "comment": "Gesamtlänge (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "kopf_x",
+    "expression": "ring_x - 1 mm",
+    "comment": "hier beginnt der Kopf in voller Höhe (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "platine_x1",
+    "expression": "usb_ende + 0.3 mm",
+    "comment": "Anschlag für das Platinenende (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "tasche_y",
+    "expression": "platine_b / 2 + spiel",
+    "comment": "halbe Breite der Platinentasche (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "falz_y",
+    "expression": "tasche_y + falz_b",
+    "comment": "Außenfläche des Falzstegs (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "wanne_z",
+    "expression": "-(hoehe_u - boden)",
+    "comment": "Boden der Akkuwanne (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "taster_mx",
+    "expression": "usb_ende - taster_x",
+    "comment": "Taster: Mitte entlang X (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "kabel_mx",
+    "expression": "usb_ende - kabel_x",
+    "comment": "Kabelkanal: Mitte entlang X (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "knopf_halb",
+    "expression": "(knopf_l - knopf_b) / 2",
+    "comment": "Knopf: so weit liegen die Mitten seiner runden Enden vor und hinter der Tastermitte (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "knopf_z0",
+    "expression": "taster_h + stoessel_h - 0.05 mm",
+    "comment": "Unterseite des Knopfs: 0,1 mm über dem Stößel (abgeleitet)"
+   }
+  },
+  {
+   "command": "parameters.add",
+   "params": {
+    "name": "knopf_decke",
+    "expression": "knopf_z0 + knopf_kragen_h + knopf_hub",
+    "comment": "so hoch muss der Raum über dem Taster mindestens sein (abgeleitet)"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "YZ",
+    "name": "Griff"
+   }
+  },
+  {
+   "command": "sketch.rectangle.rounded",
+   "params": {
+    "p0": [
+     "-breite / 2",
+     "-hoehe_u"
+    ],
+    "p1": [
+     "breite / 2",
+     "hoehe_o"
+    ],
+    "radius": "radius"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "Griff",
+    "distance": "kopf_x - rampe",
+    "body_name": "Gehaeuse",
+    "name": "Griff"
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "YZ",
+    "offset": "kopf_x - rampe",
+    "name": "Griffende"
+   }
+  },
+  {
+   "command": "sketch.rectangle.rounded",
+   "params": {
+    "p0": [
+     "-breite / 2",
+     "-hoehe_u"
+    ],
+    "p1": [
+     "breite / 2",
+     "hoehe_o"
+    ],
+    "radius": "radius"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "YZ",
+    "offset": "kopf_x",
+    "name": "Kopf"
+   }
+  },
+  {
+   "command": "sketch.rectangle.rounded",
+   "params": {
+    "p0": [
+     "-breite / 2",
+     "-hoehe_u"
+    ],
+    "p1": [
+     "breite / 2",
+     "hoehe_u"
+    ],
+    "radius": "radius"
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.loft",
+   "params": {
+    "sections": [
+     {
+      "sketch": "Griffende"
+     },
+     {
+      "sketch": "Kopf"
+     }
+    ],
+    "name": "Anstieg",
+    "operation": "join",
+    "targets": [
+     "Gehaeuse"
+    ]
+   }
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "Kopf",
+    "distance": "laenge - kopf_x",
+    "name": "Kopf",
+    "operation": "join",
+    "targets": [
+     "Gehaeuse"
+    ]
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "YZ",
+    "name": "Fase links"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "closed": true,
+    "points": [
+     [
+      "(breite / 2 - radius - 1 mm)",
+      "-hoehe_u"
+     ],
+     [
+      "(breite / 2 - radius + 0.41421 * radius)",
+      "-hoehe_u"
+     ],
+     [
+      "(breite / 2 - radius + 0.70711 * radius)",
+      "-hoehe_u + 0.29289 * radius"
+     ],
+     [
+      "(breite / 2 - radius - 1 mm)",
+      "-hoehe_u + 0.29289 * radius"
+     ]
+    ]
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "Fase links",
+    "distance": "laenge",
+    "name": "Fase links",
+    "operation": "join",
+    "targets": [
+     "Gehaeuse"
+    ]
+   }
+  },
+  {
+   "command": "sketch.create",
+   "params": {
+    "plane": "YZ",
+    "name": "Fase rechts"
+   }
+  },
+  {
+   "command": "sketch.line",
+   "params": {
+    "closed": true,
+    "points": [
+     [
+      "-(breite / 2 - radius - 1 mm)",
+      "-hoehe_u"
+     ],
+     [
+      "-(breite / 2 - radius + 0.41421 * radius)",
+      "-hoehe_u"
+     ],
+     [
+      "-(breite / 2 - radius + 0.70711 * radius)",
+      "-hoehe_u + 0.29289 * radius"
+     ],
+     [
+      "-(breite / 2 - radius - 1 mm)",
+      "-hoehe_u + 0.29289 * radius"
+     ]
+    ]
+   }
+  },
+  {
+   "command": "sketch.finish",
+   "params": {}
+  },
+  {
+   "command": "solid.extrude",
+   "params": {
+    "sketch": "Fase rechts",
+    "distance": "laenge",
+    "name": "Fase rechts",
+    "operation": "join",
+    "targets": [
+     "Gehaeuse"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "wand",
+     "-(akku_b / 2 + 0.4 mm)",
+     "wanne_z"
+    ],
+    "length": "(platine_x1) - (wand)",
+    "width": "(akku_b / 2 + 0.4 mm) - (-(akku_b / 2 + 0.4 mm))",
+    "height": "(0 mm) - (wanne_z)",
+    "name": "Akkuwanne",
+    "operation": "cut",
+    "targets": [
+     "Gehaeuse"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "stecker_x0",
+     "-tasche_y",
+     "-(platine_d + stecker_h + 0.4 mm)"
+    ],
+    "length": "(stecker_x1) - (stecker_x0)",
+    "width": "(tasche_y) - (-tasche_y)",
+    "height": "(0 mm) - (-(platine_d + stecker_h + 0.4 mm))",
+    "name": "Steckerzone",
+    "operation": "cut",
+    "targets": [
+     "Gehaeuse"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "usb_ueber - spiel",
+     "-tasche_y",
+     "-(platine_d + 0.15 mm)"
+    ],
+    "length": "(platine_x1) - (usb_ueber - spiel)",
+    "width": "(tasche_y) - (-tasche_y)",
+    "height": "(0 mm) - (-(platine_d + 0.15 mm))",
+    "name": "Platinentasche",
+    "operation": "cut",
+    "targets": [
+     "Gehaeuse"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "wand",
+     "-tasche_y",
+     "0 mm"
+    ],
+    "length": "(platine_x1) - (wand)",
+    "width": "(tasche_y) - (-tasche_y)",
+    "height": "(bauteile_h) - (0 mm)",
+    "name": "Bauteilraum",
+    "operation": "cut",
+    "targets": [
+     "Gehaeuse"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "-1 mm",
+     "-(usb_b / 2 + 0.3 mm)",
+     "usb_z - usb_h / 2 - 0.3 mm"
+    ],
+    "length": "(usb_ueber) - (-1 mm)",
+    "width": "(usb_b / 2 + 0.3 mm) - (-(usb_b / 2 + 0.3 mm))",
+    "height": "(usb_z + usb_h / 2 + 0.3 mm) - (usb_z - usb_h / 2 - 0.3 mm)",
+    "name": "USB",
+    "operation": "cut",
+    "targets": [
+     "Gehaeuse"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "-1 mm",
+     "-service_b / 2",
+     "service_z - service_h / 2"
+    ],
+    "length": "(wand + 0.5 mm) - (-1 mm)",
+    "width": "(service_b / 2) - (-service_b / 2)",
+    "height": "(service_z + service_h / 2) - (service_z - service_h / 2)",
+    "name": "Service",
+    "operation": "cut",
+    "targets": [
+     "Gehaeuse"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "platine_x1 - 1 mm",
+     "-flex_b / 2",
+     "-3 mm"
+    ],
+    "length": "(ring_x - nabe_l) - (platine_x1 - 1 mm)",
+    "width": "(flex_b / 2) - (-flex_b / 2)",
+    "height": "(2.5 mm) - (-3 mm)",
+    "name": "Flexkabel",
+    "operation": "cut",
+    "targets": [
+     "Gehaeuse"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "ring_x - nabe_l - 0.4 mm",
+     0,
+     0
+    ],
+    "axis": "X",
+    "radius": "nabe_d / 2 + 0.4 mm",
+    "height": "(ring_x) - (ring_x - nabe_l - 0.4 mm)",
+    "name": "Nabe",
+    "operation": "cut",
+    "targets": [
+     "Gehaeuse"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "ring_x - 0.15 mm",
+     0,
+     0
+    ],
+    "axis": "X",
+    "radius": "ring_d / 2 + spiel",
+    "height": "(ring_x + ring_dicke + 0.15 mm) - (ring_x - 0.15 mm)",
+    "name": "Ringnut",
+    "operation": "cut",
+    "targets": [
+     "Gehaeuse"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "ring_x + ring_dicke - 0.5 mm",
+     0,
+     0
+    ],
+    "axis": "X",
+    "radius": "kegel_d / 2 + 0.2 mm",
+    "height": "(laenge + 1 mm) - (ring_x + ring_dicke - 0.5 mm)",
+    "name": "Kegel",
+    "operation": "cut",
+    "targets": [
+     "Gehaeuse"
+    ]
+   }
+  },
+  {
+   "command": "solid.split_body",
+   "params": {
+    "body": "Gehaeuse",
+    "plane": "XY",
+    "name": "Trennen"
+   }
+  },
+  {
+   "command": "body.rename",
+   "params": {
+    "body": "Gehaeuse",
+    "name": "Deckel"
+   }
+  },
+  {
+   "command": "body.rename",
+   "params": {
+    "body": "Gehaeuse (1)",
+    "name": "Wanne"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "usb_ueber + 2 mm",
+     "tasche_y",
+     "0 mm"
+    ],
+    "length": "(platine_x1 - 2 mm) - (usb_ueber + 2 mm)",
+    "width": "(falz_y) - (tasche_y)",
+    "height": "(falz_h) - (0 mm)",
+    "name": "Falz",
+    "operation": "join",
+    "targets": [
+     "Wanne"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "usb_ueber + 2 mm - 0.4 mm",
+     "tasche_y",
+     "0 mm"
+    ],
+    "length": "(platine_x1 - 2 mm + 0.4 mm) - (usb_ueber + 2 mm - 0.4 mm)",
+    "width": "(falz_y + 0.12 mm) - (tasche_y)",
+    "height": "(falz_h + 0.3 mm) - (0 mm)",
+    "name": "Falzschlitz",
+    "operation": "cut",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "24 mm - feder_l / 2",
+     "tasche_y",
+     "0 mm"
+    ],
+    "length": "(24 mm + feder_l / 2) - (24 mm - feder_l / 2)",
+    "width": "(falz_y) - (tasche_y)",
+    "height": "(feder_spalt) - (0 mm)",
+    "name": "Federspalt",
+    "operation": "cut",
+    "targets": [
+     "Wanne"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "24 mm - wulst_l / 2",
+     "(falz_y - (0.5 mm - wulst))",
+     "feder_spalt + (falz_h - feder_spalt) / 2"
+    ],
+    "axis": "X",
+    "radius": "0.5 mm",
+    "height": "(24 mm + wulst_l / 2) - (24 mm - wulst_l / 2)",
+    "name": "Wulst",
+    "operation": "join",
+    "targets": [
+     "Wanne"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "24 mm - wulst_l / 2 - 0.5 mm",
+     "(falz_y - (0.5 mm - wulst))",
+     "feder_spalt + (falz_h - feder_spalt) / 2"
+    ],
+    "axis": "X",
+    "radius": "0.6 mm",
+    "height": "(24 mm + wulst_l / 2 + 0.5 mm) - (24 mm - wulst_l / 2 - 0.5 mm)",
+    "name": "Rille",
+    "operation": "cut",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "71 mm - feder_l / 2",
+     "tasche_y",
+     "0 mm"
+    ],
+    "length": "(71 mm + feder_l / 2) - (71 mm - feder_l / 2)",
+    "width": "(falz_y) - (tasche_y)",
+    "height": "(feder_spalt) - (0 mm)",
+    "name": "Federspalt",
+    "operation": "cut",
+    "targets": [
+     "Wanne"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "71 mm - wulst_l / 2",
+     "(falz_y - (0.5 mm - wulst))",
+     "feder_spalt + (falz_h - feder_spalt) / 2"
+    ],
+    "axis": "X",
+    "radius": "0.5 mm",
+    "height": "(71 mm + wulst_l / 2) - (71 mm - wulst_l / 2)",
+    "name": "Wulst",
+    "operation": "join",
+    "targets": [
+     "Wanne"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "71 mm - wulst_l / 2 - 0.5 mm",
+     "(falz_y - (0.5 mm - wulst))",
+     "feder_spalt + (falz_h - feder_spalt) / 2"
+    ],
+    "axis": "X",
+    "radius": "0.6 mm",
+    "height": "(71 mm + wulst_l / 2 + 0.5 mm) - (71 mm - wulst_l / 2 - 0.5 mm)",
+    "name": "Rille",
+    "operation": "cut",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "6.8 mm",
+     "platine_b / 2 - 1 mm",
+     "0 mm"
+    ],
+    "length": "(9.2 mm) - (6.8 mm)",
+    "width": "(platine_b / 2) - (platine_b / 2 - 1 mm)",
+    "height": "(bauteile_h + 0.2 mm) - (0 mm)",
+    "name": "Niederhalter",
+    "operation": "join",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "41.8 mm",
+     "platine_b / 2 - 1 mm",
+     "0 mm"
+    ],
+    "length": "(44.2 mm) - (41.8 mm)",
+    "width": "(platine_b / 2) - (platine_b / 2 - 1 mm)",
+    "height": "(bauteile_h + 0.2 mm) - (0 mm)",
+    "name": "Niederhalter",
+    "operation": "join",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "85.8 mm",
+     "platine_b / 2 - 1 mm",
+     "0 mm"
+    ],
+    "length": "(88.2 mm) - (85.8 mm)",
+    "width": "(platine_b / 2) - (platine_b / 2 - 1 mm)",
+    "height": "(bauteile_h + 0.2 mm) - (0 mm)",
+    "name": "Niederhalter",
+    "operation": "join",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "usb_ueber + 2 mm",
+     "-falz_y",
+     "0 mm"
+    ],
+    "length": "(platine_x1 - 2 mm) - (usb_ueber + 2 mm)",
+    "width": "(-tasche_y) - (-falz_y)",
+    "height": "(falz_h) - (0 mm)",
+    "name": "Falz",
+    "operation": "join",
+    "targets": [
+     "Wanne"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "usb_ueber + 2 mm - 0.4 mm",
+     "-falz_y - 0.12 mm",
+     "0 mm"
+    ],
+    "length": "(platine_x1 - 2 mm + 0.4 mm) - (usb_ueber + 2 mm - 0.4 mm)",
+    "width": "(-tasche_y) - (-falz_y - 0.12 mm)",
+    "height": "(falz_h + 0.3 mm) - (0 mm)",
+    "name": "Falzschlitz",
+    "operation": "cut",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "24 mm - feder_l / 2",
+     "-falz_y",
+     "0 mm"
+    ],
+    "length": "(24 mm + feder_l / 2) - (24 mm - feder_l / 2)",
+    "width": "(-tasche_y) - (-falz_y)",
+    "height": "(feder_spalt) - (0 mm)",
+    "name": "Federspalt",
+    "operation": "cut",
+    "targets": [
+     "Wanne"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "24 mm - wulst_l / 2",
+     "-(falz_y - (0.5 mm - wulst))",
+     "feder_spalt + (falz_h - feder_spalt) / 2"
+    ],
+    "axis": "X",
+    "radius": "0.5 mm",
+    "height": "(24 mm + wulst_l / 2) - (24 mm - wulst_l / 2)",
+    "name": "Wulst",
+    "operation": "join",
+    "targets": [
+     "Wanne"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "24 mm - wulst_l / 2 - 0.5 mm",
+     "-(falz_y - (0.5 mm - wulst))",
+     "feder_spalt + (falz_h - feder_spalt) / 2"
+    ],
+    "axis": "X",
+    "radius": "0.6 mm",
+    "height": "(24 mm + wulst_l / 2 + 0.5 mm) - (24 mm - wulst_l / 2 - 0.5 mm)",
+    "name": "Rille",
+    "operation": "cut",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "71 mm - feder_l / 2",
+     "-falz_y",
+     "0 mm"
+    ],
+    "length": "(71 mm + feder_l / 2) - (71 mm - feder_l / 2)",
+    "width": "(-tasche_y) - (-falz_y)",
+    "height": "(feder_spalt) - (0 mm)",
+    "name": "Federspalt",
+    "operation": "cut",
+    "targets": [
+     "Wanne"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "71 mm - wulst_l / 2",
+     "-(falz_y - (0.5 mm - wulst))",
+     "feder_spalt + (falz_h - feder_spalt) / 2"
+    ],
+    "axis": "X",
+    "radius": "0.5 mm",
+    "height": "(71 mm + wulst_l / 2) - (71 mm - wulst_l / 2)",
+    "name": "Wulst",
+    "operation": "join",
+    "targets": [
+     "Wanne"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "71 mm - wulst_l / 2 - 0.5 mm",
+     "-(falz_y - (0.5 mm - wulst))",
+     "feder_spalt + (falz_h - feder_spalt) / 2"
+    ],
+    "axis": "X",
+    "radius": "0.6 mm",
+    "height": "(71 mm + wulst_l / 2 + 0.5 mm) - (71 mm - wulst_l / 2 - 0.5 mm)",
+    "name": "Rille",
+    "operation": "cut",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "6.8 mm",
+     "-platine_b / 2",
+     "0 mm"
+    ],
+    "length": "(9.2 mm) - (6.8 mm)",
+    "width": "(-(platine_b / 2 - 1 mm)) - (-platine_b / 2)",
+    "height": "(bauteile_h + 0.2 mm) - (0 mm)",
+    "name": "Niederhalter",
+    "operation": "join",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "41.8 mm",
+     "-platine_b / 2",
+     "0 mm"
+    ],
+    "length": "(44.2 mm) - (41.8 mm)",
+    "width": "(-(platine_b / 2 - 1 mm)) - (-platine_b / 2)",
+    "height": "(bauteile_h + 0.2 mm) - (0 mm)",
+    "name": "Niederhalter",
+    "operation": "join",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "85.8 mm",
+     "-platine_b / 2",
+     "0 mm"
+    ],
+    "length": "(88.2 mm) - (85.8 mm)",
+    "width": "(-(platine_b / 2 - 1 mm)) - (-platine_b / 2)",
+    "height": "(bauteile_h + 0.2 mm) - (0 mm)",
+    "name": "Niederhalter",
+    "operation": "join",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "kabel_mx - kabel_l / 2",
+     "(akku_b / 2 + 0.3 mm)",
+     "-(platine_d + 2.5 mm)"
+    ],
+    "length": "(kabel_mx + kabel_l / 2) - (kabel_mx - kabel_l / 2)",
+    "width": "((falz_y + 0.05 mm)) - ((akku_b / 2 + 0.3 mm))",
+    "height": "(falz_h + 0.1 mm) - (-(platine_d + 2.5 mm))",
+    "name": "Kabelkanal",
+    "operation": "cut",
+    "targets": [
+     "Wanne"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "kabel_mx - kabel_l / 2",
+     "-(falz_y + 0.05 mm)",
+     "-(platine_d + 2.5 mm)"
+    ],
+    "length": "(kabel_mx + kabel_l / 2) - (kabel_mx - kabel_l / 2)",
+    "width": "(-(akku_b / 2 + 0.3 mm)) - (-(falz_y + 0.05 mm))",
+    "height": "(falz_h + 0.1 mm) - (-(platine_d + 2.5 mm))",
+    "name": "Kabelkanal",
+    "operation": "cut",
+    "targets": [
+     "Wanne"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "taster_mx - knopf_halb",
+     "taster_y",
+     "bauteile_h - 0.5 mm"
+    ],
+    "axis": "Z",
+    "radius": "knopf_b / 2 + knopf_spiel",
+    "height": "hoehe_o - bauteile_h + 1.5 mm",
+    "name": "Knopfloch",
+    "operation": "cut",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "taster_mx + knopf_halb",
+     "taster_y",
+     "bauteile_h - 0.5 mm"
+    ],
+    "axis": "Z",
+    "radius": "knopf_b / 2 + knopf_spiel",
+    "height": "hoehe_o - bauteile_h + 1.5 mm",
+    "name": "Knopfloch",
+    "operation": "cut",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "taster_mx - knopf_halb",
+     "taster_y - (knopf_b / 2 + knopf_spiel)",
+     "bauteile_h - 0.5 mm"
+    ],
+    "length": "2 * knopf_halb",
+    "width": "2 * (knopf_b / 2 + knopf_spiel)",
+    "height": "hoehe_o - bauteile_h + 1.5 mm",
+    "name": "Knopfloch",
+    "operation": "cut",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "taster_mx - (knopf_l / 2 + knopf_spiel)",
+     "-tasche_y",
+     "bauteile_h - 0.3 mm"
+    ],
+    "length": "(taster_mx + (knopf_l / 2 + knopf_spiel)) - (taster_mx - (knopf_l / 2 + knopf_spiel))",
+    "width": "(tasche_y) - (-tasche_y)",
+    "height": "(bauteile_h + schicht) - (bauteile_h - 0.3 mm)",
+    "name": "Knopfloch Stufe 1",
+    "operation": "cut",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "taster_mx - (knopf_l / 2 + knopf_spiel)",
+     "taster_y - (knopf_b / 2 + knopf_spiel)",
+     "bauteile_h"
+    ],
+    "length": "(taster_mx + (knopf_l / 2 + knopf_spiel)) - (taster_mx - (knopf_l / 2 + knopf_spiel))",
+    "width": "(taster_y + (knopf_b / 2 + knopf_spiel)) - (taster_y - (knopf_b / 2 + knopf_spiel))",
+    "height": "(bauteile_h + 2 * schicht) - (bauteile_h)",
+    "name": "Knopfloch Stufe 2",
+    "operation": "cut",
+    "targets": [
+     "Deckel"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "taster_mx - knopf_halb",
+     "taster_y",
+     "knopf_z0"
+    ],
+    "axis": "Z",
+    "radius": "knopf_b / 2 + knopf_kragen",
+    "height": "bauteile_h - knopf_hub - knopf_z0",
+    "name": "Knopfkragen",
+    "body_name": "Knopf"
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "taster_mx + knopf_halb",
+     "taster_y",
+     "knopf_z0"
+    ],
+    "axis": "Z",
+    "radius": "knopf_b / 2 + knopf_kragen",
+    "height": "bauteile_h - knopf_hub - knopf_z0",
+    "name": "Knopfkragen",
+    "operation": "join",
+    "targets": [
+     "Knopf"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "taster_mx - knopf_halb",
+     "taster_y - (knopf_b / 2 + knopf_kragen)",
+     "knopf_z0"
+    ],
+    "length": "2 * knopf_halb",
+    "width": "2 * (knopf_b / 2 + knopf_kragen)",
+    "height": "bauteile_h - knopf_hub - knopf_z0",
+    "name": "Knopfkragen",
+    "operation": "join",
+    "targets": [
+     "Knopf"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "taster_mx - knopf_halb",
+     "taster_y",
+     "knopf_z0"
+    ],
+    "axis": "Z",
+    "radius": "knopf_b / 2",
+    "height": "hoehe_o + knopf_ueber - knopf_z0",
+    "name": "Knopf",
+    "operation": "join",
+    "targets": [
+     "Knopf"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "taster_mx + knopf_halb",
+     "taster_y",
+     "knopf_z0"
+    ],
+    "axis": "Z",
+    "radius": "knopf_b / 2",
+    "height": "hoehe_o + knopf_ueber - knopf_z0",
+    "name": "Knopf",
+    "operation": "join",
+    "targets": [
+     "Knopf"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "taster_mx - knopf_halb",
+     "taster_y - (knopf_b / 2)",
+     "knopf_z0"
+    ],
+    "length": "2 * knopf_halb",
+    "width": "2 * (knopf_b / 2)",
+    "height": "hoehe_o + knopf_ueber - knopf_z0",
+    "name": "Knopf",
+    "operation": "join",
+    "targets": [
+     "Knopf"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "usb_ueber",
+     "-platine_b / 2",
+     "-(platine_d + 0.15 mm)"
+    ],
+    "length": "(usb_ende) - (usb_ueber)",
+    "width": "(platine_b / 2) - (-platine_b / 2)",
+    "height": "(-0.15 mm) - (-(platine_d + 0.15 mm))",
+    "name": "Platine",
+    "body_name": "Platine"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "0 mm",
+     "-usb_b / 2",
+     "usb_z - usb_h / 2 - 0.15 mm"
+    ],
+    "length": "(usb_l) - (0 mm)",
+    "width": "(usb_b / 2) - (-usb_b / 2)",
+    "height": "(usb_z + usb_h / 2 - 0.15 mm) - (usb_z - usb_h / 2 - 0.15 mm)",
+    "name": "USB-Buchse",
+    "body_name": "USB-Buchse"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "akku_x",
+     "-akku_b / 2",
+     "-(platine_d + 0.15 mm) - akku_d"
+    ],
+    "length": "(akku_x + akku_l) - (akku_x)",
+    "width": "(akku_b / 2) - (-akku_b / 2)",
+    "height": "(-(platine_d + 0.15 mm)) - (-(platine_d + 0.15 mm) - akku_d)",
+    "name": "Akku",
+    "body_name": "Akku"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "taster_mx - taster_l / 2",
+     "taster_y - taster_b / 2",
+     "-0.15 mm"
+    ],
+    "length": "(taster_mx + taster_l / 2) - (taster_mx - taster_l / 2)",
+    "width": "(taster_y + taster_b / 2) - (taster_y - taster_b / 2)",
+    "height": "(taster_h - 0.15 mm) - (-0.15 mm)",
+    "name": "Taster",
+    "body_name": "Taster"
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "taster_mx",
+     "taster_y",
+     "taster_h - 0.15 mm"
+    ],
+    "axis": "Z",
+    "radius": "stoessel_d / 2",
+    "height": "stoessel_h",
+    "name": "Stößel",
+    "operation": "join",
+    "targets": [
+     "Taster"
+    ]
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "taster_mx - led_abstand - 0.4 mm",
+     "taster_y - 0.8 mm",
+     "-0.15 mm"
+    ],
+    "length": "(taster_mx - led_abstand + 0.4 mm) - (taster_mx - led_abstand - 0.4 mm)",
+    "width": "(taster_y + 0.8 mm) - (taster_y - 0.8 mm)",
+    "height": "(0.55 mm) - (-0.15 mm)",
+    "name": "LED-1",
+    "body_name": "LED-1"
+   }
+  },
+  {
+   "command": "solid.box",
+   "params": {
+    "corner": [
+     "taster_mx + led_abstand - 0.4 mm",
+     "taster_y - 0.8 mm",
+     "-0.15 mm"
+    ],
+    "length": "(taster_mx + led_abstand + 0.4 mm) - (taster_mx + led_abstand - 0.4 mm)",
+    "width": "(taster_y + 0.8 mm) - (taster_y - 0.8 mm)",
+    "height": "(0.55 mm) - (-0.15 mm)",
+    "name": "LED-2",
+    "body_name": "LED-2"
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "ring_x",
+     0,
+     0
+    ],
+    "axis": "X",
+    "radius": "ring_d / 2",
+    "height": "(ring_x + ring_dicke) - (ring_x)",
+    "name": "Ring",
+    "body_name": "Kamerakopf"
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "ring_x - nabe_l",
+     0,
+     0
+    ],
+    "axis": "X",
+    "radius": "nabe_d / 2",
+    "height": "(ring_x) - (ring_x - nabe_l)",
+    "name": "Nabe am Kopf",
+    "operation": "join",
+    "targets": [
+     "Kamerakopf"
+    ]
+   }
+  },
+  {
+   "command": "solid.cone",
+   "params": {
+    "base": [
+     "ring_x + ring_dicke",
+     0,
+     0
+    ],
+    "axis": "X",
+    "radius": "kegel_d / 2",
+    "top_radius": "rohr_d / 2 + 1.5 mm",
+    "height": "kegel_l",
+    "name": "Kegel am Kopf",
+    "operation": "join",
+    "targets": [
+     "Kamerakopf"
+    ]
+   }
+  },
+  {
+   "command": "solid.cylinder",
+   "params": {
+    "base": [
+     "ring_x + ring_dicke + kegel_l",
+     0,
+     0
+    ],
+    "axis": "X",
+    "radius": "rohr_d / 2",
+    "height": "(ring_x + ring_dicke + kegel_l + rohr_l) - (ring_x + ring_dicke + kegel_l)",
+    "name": "Rohr",
+    "operation": "join",
+    "targets": [
+     "Kamerakopf"
+    ]
+   }
+  },
+  {
+   "command": "body.print_face",
+   "params": {
+    "body": "Wanne",
+    "point": [
+     40,
+     0,
+     -7.8
+    ]
+   }
+  },
+  {
+   "command": "body.print_face",
+   "params": {
+    "body": "Deckel",
+    "point": [
+     20,
+     7.35,
+     0
+    ]
+   }
+  },
+  {
+   "command": "body.print_face",
+   "params": {
+    "body": "Knopf",
+    "point": [
+     75.1,
+     0,
+     2.1500000000000004
+    ]
+   }
+  },
+  {
+   "command": "browser.visibility",
+   "params": {
+    "visible": false,
+    "items": [
+     "Griff",
+     "Griffende",
+     "Kopf",
+     "Fase links",
+     "Fase rechts"
+    ]
+   }
+  }
+ ]
+}

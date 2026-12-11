@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# EarCam-Gehäuse in Blender rendern: in Farbe, als Explosionsansicht und nah am Knopf.
+#
+#   tools/render                          alle drei Bilder nach cad/bilder/
+#   tools/render --farbe '#c2410c'        andere Gehäusefarbe
+#   tools/render --led '#ff3030'          andere LED-Farbe
+#   tools/render --nur explosion          nur ein Bild (render, explosion, knopf)
+#   tools/render --proben 24 --breite 1100   schnelle Vorschau in 15 Sekunden
+#   tools/render --frei                   freigestellt, durchsichtiger Hintergrund, nach cad/bilder/frei/
+#                                         (für Startbilder; die Bilder der Doku bleiben unberührt)
+#
+# Braucht das Design cad/gehaeuse.sc (schreibt tools/cad) und Blender. Gesucht wird in
+# dieser Reihenfolge: die Variable BLENDER, ein blender im Pfad, das Flatpak org.blender.Blender.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+G=cad
+TMP=build/cad
+ZIEL="$G/bilder"
+FREI=0
+for a in "$@"; do
+    if [ "$a" = "--frei" ]; then FREI=1; ZIEL="$G/bilder/frei"; fi
+done
+mkdir -p "$TMP" "$ZIEL"
+# Python mit Pillow: das des Systems, sonst die Umgebung von setup.sh
+PY=""
+for cand in python3 "$ROOT"/.idf/tools/python_env/idf*_env/bin/python; do
+    if command -v "$cand" > /dev/null 2>&1 && "$cand" -c "import PIL" 2> /dev/null; then PY="$cand"; break; fi
+done
+[ -n "$PY" ] || { echo "Python mit Pillow fehlt. Bitte zuerst ./setup.sh ausführen." >&2; exit 1; }
+
+[ -f "$G/gehaeuse.sc" ] || { echo "Es gibt noch kein $G/gehaeuse.sc. Zuerst tools/cad aufrufen." >&2; exit 1; }
+
+if [ -n "${BLENDER:-}" ]; then
+    BL=("$BLENDER")
+elif command -v blender > /dev/null; then
+    BL=(blender)
+elif command -v flatpak > /dev/null && flatpak info org.blender.Blender > /dev/null 2>&1; then
+    BL=(flatpak run org.blender.Blender)
+else
+    echo "Blender nicht gefunden. Installieren oder mit BLENDER=/pfad/zu/blender angeben." >&2
+    exit 1
+fi
+
+echo "==> Körper für Blender exportieren"
+"$ROOT/tools/solidcraft" exec --in "$G/gehaeuse.sc" file.export \
+    "{\"path\": \"$TMP/alles.glb\", \"format\": \"glb\", \"quality\": \"fine\"}" > "$TMP/export-glb.json"
+
+echo "==> Rendern (Cycles auf der CPU, das dauert etwa vier Minuten)"
+"${BL[@]}" --background --python-exit-code 1 --python "$ROOT/$G/rendern.py" -- "$ROOT/$TMP/alles.glb" "$ROOT/$ZIEL" "$@" \
+    > "$TMP/blender.log" 2>&1 || { tail -n 30 "$TMP/blender.log" >&2; exit 1; }
+grep -E "unbekannter Körper" "$TMP/blender.log" || true
+for b in render explosion knopf; do
+    if [ "$ZIEL/$b.png" -nt "$TMP/alles.glb" ]; then
+        [ "$FREI" = 1 ] || "$PY" "$G/bauhilfe.py" grund "$ZIEL/$b.png"
+        echo "    $ZIEL/$b.png"
+    fi
+done

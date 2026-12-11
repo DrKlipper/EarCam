@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# EarCam: SolidCraft (parametrisches 3D-CAD) als Kommandozeile für das Gehäuse.
+#
+#   tools/solidcraft --version                            Version anzeigen
+#   tools/solidcraft run teil.json --out teil.3mf         Skript ausführen und exportieren (STL, 3MF, STEP)
+#   tools/solidcraft snapshot teil.json --out bild.png    Vorschaubild
+#   tools/solidcraft commands solid                       Befehle nachschlagen (--id BEFEHL für Details)
+#
+# Das AppImage braucht FUSE zum Starten. Damit es auch ohne geht, entpackt dieser Aufruf es einmal
+# nach .solidcraft/app und entpackt neu, sobald sich das AppImage ändert. Wo es liegt, sagt
+# SOLIDCRAFT_APPIMAGE, sonst gilt ~/Applications/solidcraft-linux-x86_64.appimage.
+# Einstellungen, Cache und Absturzberichte der Kommandozeile landen in .solidcraft/home und nicht
+# im Benutzerordner. Die Desktop-App bleibt davon unberührt.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DIR="$ROOT/.solidcraft"
+APP="$DIR/app"
+CLI="$APP/usr/bin/solidcraft-cli"
+STAMP="$DIR/appimage.stamp"
+IMG="$(realpath -m "${SOLIDCRAFT_APPIMAGE:-$HOME/Applications/solidcraft-linux-x86_64.appimage}")"
+
+if [ -f "$IMG" ]; then
+    # Größe und Änderungszeit reichen, um ein ausgetauschtes AppImage zu erkennen
+    want="$(stat -c '%s %Y' "$IMG")"
+    if [ ! -x "$CLI" ] || [ "$(cat "$STAMP" 2>/dev/null || true)" != "$want" ]; then
+        [ -x "$IMG" ] || { echo "Das AppImage ist nicht ausführbar: chmod +x \"$IMG\"" >&2; exit 1; }
+        echo "SolidCraft wird nach .solidcraft/app entpackt ..." >&2
+        tmp="$DIR/entpacken.tmp"
+        rm -rf "$tmp"
+        mkdir -p "$tmp"
+        (cd "$tmp" && "$IMG" --appimage-extract > /dev/null)
+        rm -rf "$APP"
+        mv "$tmp/squashfs-root" "$APP"
+        rmdir "$tmp"
+        echo "$want" > "$STAMP"
+    fi
+elif [ ! -x "$CLI" ]; then
+    echo "SolidCraft-AppImage nicht gefunden: $IMG" >&2
+    echo "Anderen Ort vorgeben: SOLIDCRAFT_APPIMAGE=/pfad/zu/solidcraft.appimage tools/solidcraft ..." >&2
+    exit 1
+fi
+
+# Nichts außerhalb des Projektordners ablegen
+export XDG_DATA_HOME="$DIR/home/data"
+export XDG_CACHE_HOME="$DIR/home/cache"
+export XDG_CONFIG_HOME="$DIR/home/config"
+mkdir -p "$XDG_DATA_HOME" "$XDG_CACHE_HOME" "$XDG_CONFIG_HOME"
+
+exec "$CLI" "$@"

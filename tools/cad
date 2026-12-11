@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# EarCam-Gehäuse bauen: Skript erzeugen, in SolidCraft rechnen, prüfen, Druckdateien und Bilder schreiben.
+#
+#   tools/cad             alles
+#   tools/cad --schnell   ohne Bilder
+#
+# Maße ändert man in cad/gehaeuse.py (Tabelle MASSE). Es entstehen:
+#   cad/gehaeuse.json     das Befehlsskript für SolidCraft
+#   cad/gehaeuse.sc       das Design, lässt sich in SolidCraft öffnen
+#   cad/druck/*.3mf       Wanne, Deckel und Knopf, schon so gedreht, wie sie gedruckt werden
+#   cad/gehaeuse.step     die drei Teile für andere CAD-Programme
+#   cad/bilder/*.png      Ansichten und Schnitte
+# Zwischenstände landen in build/cad/.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+G=cad
+SC="$ROOT/tools/solidcraft"
+TMP=build/cad
+mkdir -p "$TMP" "$G/druck" "$G/bilder"
+# Python mit Pillow: das des Systems, sonst die Umgebung von setup.sh
+PY=""
+for cand in python3 "$ROOT"/.idf/tools/python_env/idf*_env/bin/python; do
+    if command -v "$cand" > /dev/null 2>&1 && "$cand" -c "import PIL" 2> /dev/null; then PY="$cand"; break; fi
+done
+[ -n "$PY" ] || { echo "Python mit Pillow fehlt. Bitte zuerst ./setup.sh ausführen." >&2; exit 1; }
+
+echo "==> Skript erzeugen"
+"$PY" "$G/gehaeuse.py"
+
+echo "==> In SolidCraft rechnen"
+"$SC" run "$G/gehaeuse.json" --results --save "$G/gehaeuse.sc" > "$TMP/lauf.json" 2> "$TMP/lauf.log" || true
+"$PY" "$G/bauhilfe.py" lauf "$TMP/lauf.json" "$G/gehaeuse.json" || { cat "$TMP/lauf.log" >&2; exit 1; }
+rm -f "$G/gehaeuse.sc.bak"  # SolidCraft hebt beim Speichern die alte Fassung auf
+
+echo "==> Prüfen, ob etwas anstößt"
+"$SC" exec --in "$G/gehaeuse.sc" inspect.interference \
+    '{"bodies": ["Wanne", "Deckel"], "against": ["Platine", "Akku", "USB-Buchse", "Kamerakopf", "Taster", "LED-1", "LED-2"]}' > "$TMP/teile.json"
+"$PY" "$G/bauhilfe.py" kollision "$TMP/teile.json" "Gehäuse gegen Platine, Akku, USB-Buchse, Kamerakopf, Taster, LEDs"
+"$SC" exec --in "$G/gehaeuse.sc" inspect.interference \
+    '{"bodies": ["Knopf"], "against": ["Deckel", "Wanne", "Taster", "LED-1", "LED-2", "Platine"]}' > "$TMP/knopf.json"
+"$PY" "$G/bauhilfe.py" kollision "$TMP/knopf.json" "Knopf gegen Deckel, Wanne, Taster, LEDs, Platine"
+"$SC" exec --in "$G/gehaeuse.sc" inspect.interference '{"bodies": ["Wanne"], "against": ["Deckel"]}' > "$TMP/schalen.json"
+"$PY" "$G/bauhilfe.py" kollision "$TMP/schalen.json" "Wanne gegen Deckel"
+
+echo "==> Druckdateien"
+for teil in Wanne Deckel Knopf; do
+    klein="$(echo "$teil" | tr '[:upper:]' '[:lower:]')"
+    "$SC" exec --in "$G/gehaeuse.sc" file.export_3mf \
+        "{\"path\": \"$G/druck/earcam-$klein.3mf\", \"bodies\": [\"$teil\"], \"lay_on_print_faces\": true, \"quality\": \"fine\"}" > "$TMP/export-$klein.json"
+    echo "    $G/druck/earcam-$klein.3mf"
+done
+"$SC" exec --in "$G/gehaeuse.sc" file.export_step "{\"path\": \"$G/gehaeuse.step\", \"bodies\": [\"Wanne\", \"Deckel\", \"Knopf\"]}" > "$TMP/export-step.json"
+echo "    $G/gehaeuse.step"
+
+[ "${1:-}" = "--schnell" ] && exit 0
+
+echo "==> Bilder"
+TEILE_WEG=(--body Platine:opacity=0 --body Akku:opacity=0 --body USB-Buchse:opacity=0 --body Kamerakopf:opacity=0
+           --body Taster:opacity=0 --body LED-1:opacity=0 --body LED-2:opacity=0 --body Knopf:opacity=0)
+TEILE_BUNT=(--body Platine:color=#2e7d32 --body Akku:color=#e0b000 --body USB-Buchse:color=#b0b4b8 --body Kamerakopf:color=#35383c
+            --body Taster:color=#6b4f2a --body LED-1:color=#339af0 --body LED-2:color=#339af0 --body Knopf:color=#e8590c)
+bild() {  # bild NAME Optionen...: groß und transparent rendern, dann auf das Modell zuschneiden
+    local ziel="$G/bilder/$1.png"
+    shift
+    "$SC" snapshot --in "$G/gehaeuse.sc" --out "$ziel" --width 3200 --height 2000 --no-grid --no-axes --transparent "$@" > /dev/null
+    "$PY" "$G/bauhilfe.py" bild "$ziel"
+    echo "    $ziel"
+}
+KNOPF="$("$PY" -c 'import json, sys; w = json.load(open(sys.argv[1])); print(round(w["taster_mx"], 2))' "$TMP/werte.json")"
+bild gehaeuse --view iso "${TEILE_BUNT[@]}"
+bild offen --view iso --body Deckel:opacity=0 "${TEILE_BUNT[@]}"
+bild wanne --view iso --body Deckel:opacity=0 "${TEILE_WEG[@]}"
+bild laengsschnitt --view front --section y=0,flip "${TEILE_BUNT[@]}"
+# Nah am Taster, ohne Deckel, der Knopf durchscheinend: darunter der Taster und die beiden LEDs
+bild taster --camera "{\"target\": [$KNOPF, 0, 0.5], \"yaw\": 2.4, \"pitch\": 0.75, \"distance\": 26}" \
+    "${TEILE_BUNT[@]}" --body Deckel:opacity=0 --body Knopf:opacity=0.35
+# Schräg von hinten: USB-Durchbruch in der Wanne, darüber die Öffnung für die Buchsenleiste im Deckel
+bild rueckseite --camera '{"target": [-1, 0, -1.5], "yaw": 2.4, "pitch": 0.35, "distance": 48}' "${TEILE_BUNT[@]}"
+# Drei Schnitte gehen durch Teile, die mit den Maßen wandern: Kabelkanal, Knopf und Mitte des Rings
+KABEL="$("$PY" -c 'import json, sys; w = json.load(open(sys.argv[1])); print(round(w["kabel_mx"], 2))' "$TMP/werte.json")"
+RING="$("$PY" -c 'import json, sys; w = json.load(open(sys.argv[1])); print(round(w["ring_x"] + w["ring_dicke"] / 2, 2))' "$TMP/werte.json")"
+QUER=()
+for x in 24 43 "$KABEL" "$KNOPF" "$RING"; do  # 24: Federsteg, 43: Niederhalter
+    bild "quer-$x" --view right --section "x=$x" "${TEILE_BUNT[@]}" > /dev/null
+    QUER+=("$G/bilder/quer-$x.png")
+done
+"$PY" "$G/bauhilfe.py" reihe "$G/bilder/querschnitte.png" "${QUER[@]}"
+rm -f "$G"/bilder/quer-*.png
+echo "    $G/bilder/querschnitte.png"
