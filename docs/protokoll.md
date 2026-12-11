@@ -196,6 +196,7 @@ Vorgabe: Nichts wird im System verteilt, alles liegt im Projektordner.
 | Datei | Zweck |
 |---|---|
 | `setup.sh` | richtet alles ein, darf beliebig oft laufen |
+| `clean.sh` | das Gegenstück: löscht alles, was nicht aus dem Repository kommt, nur `lokal/` bleibt (Abschnitt 38) |
 | `tools/versions.env` | Versionen von ESP-IDF, Taixin-SDK, OpenBeken, Flash-Algorithmus und Ersatz-Python (mit Prüfsummen) |
 | `tools/idf` | `idf.py` mit der projekteigenen Umgebung, ohne vorher etwas zu aktivieren |
 | `tools/txw` | ruft `tools/txwprog.py` auf: Kamera ansprechen, dumpen, flashen |
@@ -2558,6 +2559,10 @@ Flash-Algorithmus. Die Portierung selbst bleibt als Quelltext im Repository. Ein
 wäre so groß wie die Dateien selbst, denn von `main.cpp` ist mehr als die Hälfte neu geschrieben. OpenBeken
 holt erst `tools/obk`, wer den alten Anlauf nicht baut, braucht es nicht.
 
+**`clean.sh` ist das Gegenstück:** Es löscht alles, was Git ignoriert, also alles Geholte und Gebaute, rund
+5,9 GB. Der Ordner `lokal/` bleibt immer stehen, auch neue Dateien, die noch nicht in Git sind. Vorher zeigt
+das Skript an, was wegkommt, und fragt nach; `--zeigen` zeigt nur an, `--ja` löscht ohne Rückfrage.
+
 **Stolperstein:** ESP-IDF sucht seine Python-Umgebung nach der Version des Python, das es im Pfad zuerst
 findet (`idf6.1_py3.13_env`). Legt `setup.sh` die Umgebung mit dem eigenen Python 3.13 an und steht im Pfad
 ein Python 3.14 vorn, findet `export.sh` sie nicht. `tools/idf` stellt deshalb die Umgebung selbst an den
@@ -2577,6 +2582,9 @@ Anfang des Pfads.
 - **Ohne passendes Python:** in einer frischen Kopie mit nur den Dateien des Repositorys, in der das Python
   des Rechners nicht gelten durfte. `setup.sh` lädt das eigene, die Programmer-Firmware baut damit und ist
   wieder 184.608 Byte groß.
+- **Aufräumen:** `clean.sh` in einer Kopie mit nachgestellten Ordnern: Alles Ignorierte ist weg, auch ein
+  geklontes Repository in `extern/`. `lokal/`, neue Dateien und eine geänderte Datei aus dem Repository sind
+  unberührt. Ohne Git (wie aus einem ZIP) gilt eine feste Liste. Im Projekt selbst lief nur die Anzeige.
 - **Gehäuse:** `tools/cad --schnell` rechnet alle 160 Schritte, nichts stößt an, und `cad/gehaeuse.json`
   ist Byte für Byte gleich geblieben. `tools/render` und `tools/messblatt.py pdf` laufen.
 
@@ -2636,12 +2644,14 @@ Weiter geht es mit der eigenen Firmware:
     Drähte der Buchsenleiste gibt es einen Kabelkanal neben der Platine. Die Druckbarkeit ist durchgegangen,
     vier heikle Stellen sind umgebaut (Abschnitt 36).
 12. **Veröffentlichen:** Das Repository ist vorbereitet (Abschnitt 38), die eigenen Teile stehen unter der
-    MIT-Lizenz. Offen: erster Commit, Repository auf GitHub anlegen und hochladen.
+    MIT-Lizenz, die ersten Commits sind nach Bausteinen getrennt angelegt. Offen: Repository auf GitHub anlegen
+    und hochladen.
 
 ## Spickzettel
 
 ```bash
 ./setup.sh                                  # einmalig: Python, ESP-IDF, Taixin-SDK, Flash-Algorithmus; baut die Programmer-Firmware
+./clean.sh                                  # alles Geholte und Gebaute löschen, lokal/ bleibt (--zeigen: nur anzeigen)
 tools/idf build                             # Programmer-Firmware neu bauen (src/programmer/ -> build/programmer/)
 tools/idf flash                             # auf den C3 flashen
 tools/camlog                                # Log der Kamera ohne Zeitlimit, mit Aufzeichnung, Strg+C beendet

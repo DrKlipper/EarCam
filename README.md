@@ -72,6 +72,9 @@ tools/txw dump lokal/dumps/stock1.bin       # Original-Firmware sichern (1 MB, e
 tools/fw                                    # Kamera-Firmware bauen, Ergebnis in build/firmware/<Version>/
 ```
 
+`./clean.sh` löscht alles wieder, was nicht aus dem Repository kommt, also alles Geholte und Gebaute;
+`lokal/` bleibt stehen. Vorher zeigt es an, was wegkommt, und fragt nach.
+
 `tools/fw` nennt am Ende den Befehl zum Flashen. Den Treiber für den Bildsensor erzeugt
 `tools/gen_bf20a6.py` aus der eigenen Sicherung der Original-Firmware; er steckt bereits im Patch.
 
