@@ -1,0 +1,35 @@
+# Holt und baut setup.sh bzw. die Skripte in tools/: Werkzeuge, fremde Repos, alles Gebaute
+/.idf/
+/.python/
+/.solidcraft/
+/extern/
+/build/
+
+# Bleibt lokal und gehört nicht ins Repository: Flash-Sicherungen (Original-Firmware des Herstellers,
+# Seriennummer, später auch WLAN-Zugangsdaten), Mitschnitte der seriellen Konsole (WLAN-Namen und
+# MAC-Adressen der Umgebung), Taixins Referenz-Schaltplan, Startbild und Kurzvideo für YouTube
+/lokal/
+
+# ESP-IDF legt Konfiguration und Komponenten neben das Projekt
+/src/programmer/sdkconfig
+/src/programmer/sdkconfig.old
+/src/programmer/managed_components/
+/src/programmer/build/
+
+# Der Build der Kamera-Firmware legt die Objektdateien neben den Quelltext (tools/fw räumt sie wieder weg)
+/src/firmware/main/*.o
+/src/firmware/main/*.d
+
+# Sperrdatei von SolidCraft, Protokolle
+.~*.lock
+*.log
+
+# Python
+__pycache__/
+*.pyc
+
+# Editoren und Systeme
+.vscode/
+.idea/
+*.swp
+.DS_Store
