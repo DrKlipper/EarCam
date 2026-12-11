@@ -1,0 +1,299 @@
+diff --git a/project/Makefile b/project/Makefile
+index eb82d42..312ed91 100644
+--- a/project/Makefile
++++ b/project/Makefile
+@@ -429,6 +429,7 @@ SRC_C += ../sdk/lib/bus/iic/sensor/sensor_ov7660.c
+ SRC_C += ../sdk/lib/bus/iic/sensor/sensor_hi704.c
+ SRC_C += ../sdk/lib/bus/iic/sensor/sensor_sp0828.c
+ SRC_C += ../sdk/lib/bus/iic/sensor/sensor_sp0a20.c
++SRC_C += ../sdk/lib/bus/iic/sensor/sensor_bf20a6.c
+ SRC_C += ../sdk/lib/bus/iic/gsensor/da280.c
+ SRC_C += ../sdk/lib/bus/iic/gsensor/qma7981.c
+ SRC_C += ../sdk/lib/bus/iic/gsensor/sc7a20.c
+diff --git a/project/device.c b/project/device.c
+index 40ea3be..831d26b 100644
+--- a/project/device.c
++++ b/project/device.c
+@@ -547,7 +547,13 @@ void device_init(void)
+     spi_nor_attach(&flash0, HG_FLASH0_DEVID);
+ 
+ //    hgi2c_v1_attach(HG_I2C0_DEVID, &iic0);
++#if defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE
++    // EarCam: SPI1 and I2C1 are the same block (SPI1_BASE == IIC1_BASE). The otoscope uses it as I2C1 for
++    // its g-sensor on PA4/PA5, like its stock firmware (dev_get(HG_I2C1_DEVID) in g_sensor_init).
++    hgi2c_v1_attach(HG_I2C1_DEVID, &iic1);
++#else
+     hgspi_v3_attach(HG_SPI1_DEVID, &spi1);
++#endif
+     hgi2c_v1_attach(HG_I2C2_DEVID, &iic2);
+ //    hgi2c_attach(HG_I2C3_DEVID, &iic3);
+ 
+diff --git a/project/project_config.h b/project/project_config.h
+index eaec121..5a94317 100644
+--- a/project/project_config.h
++++ b/project/project_config.h
+@@ -104,8 +104,18 @@
+ /***********************************************IO配置,需要用到的IO配置需要在这里配置 **************************************/
+ 
+ //串口配置
+-#define PIN_UART0_TX PC_7
+-#define PIN_UART0_RX PC_6
++// EarCam: the otoscope's log pad "DP" is PC6, as in its stock firmware (UART0 TX on PC6, 921600 baud).
++// OpenTXW81X had TX on PC7, which the programmer adapter does not listen to.
++#define PIN_UART0_TX PC_6
++#define PIN_UART0_RX PC_7
++
++// EarCam: TXW816 otoscope board (power self-hold PA3, LED ring PC4+PC5, buttons PA13, battery ADC PA1),
++// see docs/protokoll.md sections 16, 20 and 22. Used by src/hal/txw81x/hal_main_txw81x.c in OpenBeken.
++#define EARCAM_OTOSCOPE 1
++
++// EarCam: I2C1 to the g-sensor (MiraMEMS DA2xx at 0x27), as in the stock firmware (docs section 20)
++#define PIN_IIC1_SCL PA_4
++#define PIN_IIC1_SDA PA_5
+ 
+ //AT命令使用哪个串口
+ #define ATCMD_UARTDEV       HG_UART0_DEVID
+@@ -200,6 +210,7 @@
+ #define DEV_SENSOR_HI704            1
+ #define DEV_SENSOR_SP0828           1
+ #define DEV_SENSOR_SP0A20           1
++#define DEV_SENSOR_BF20A6           1   // EarCam: TXW816 otoscope
+ 
+ /*********************************************************************************************************************** */
+ 
+diff --git a/sdk/app/spook/live.c b/sdk/app/spook/live.c
+index d267f49..8fbecca 100644
+--- a/sdk/app/spook/live.c
++++ b/sdk/app/spook/live.c
+@@ -50,7 +50,9 @@ void live_rtsp_creat(struct rtsp_source *source,void *priv)
+ 			#endif
+ 		#endif
+ 
+-		#if AUDIO_EN == 1
++		// EarCam: no audio track - the otoscope has no microphone, and the empty track (sample rate 0, so every
++		// RTP timestamp is 0) left players without a reference clock ("no reference clock" in VLC)
++		#if AUDIO_EN == 1 && !(defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE)
+ 		res = creat_stream(r,R_RTP_JPEG,R_RTP_AUDIO);
+ 		#else
+ 		res = creat_stream(r,R_RTP_JPEG,NULL);
+@@ -167,7 +169,7 @@ void live_rtsp_init(const rtp_name *rtsp)
+ 	source = rtsp_start_block();
+ 	live_set_path( rtsp->path, source );
+ 	set_video_track( (char*)rtsp->jpg_name, source );
+-	#if AUDIO_EN == 1
++	#if AUDIO_EN == 1 && !(defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE)
+ 	set_audio_track( (char*)rtsp->audio_name, source );
+ 	#endif
+ 	register_live_fn(source,live_rtsp_creat,live_rtsp_destory);
+diff --git a/sdk/app/spook/rtp.c b/sdk/app/spook/rtp.c
+index 8541737..3da7d97 100644
+--- a/sdk/app/spook/rtp.c
++++ b/sdk/app/spook/rtp.c
+@@ -28,6 +28,7 @@
+ #include <frame.h>
+ #include <rtp.h>
+ #include "spook_config.h"
++#include "sys_config.h"   // EarCam: project_config.h (EARCAM_OTOSCOPE)
+ //#include <linux/linux_mutex.h>
+ #include "lwip/api.h"
+ #include <csi_kernel.h>
+@@ -205,10 +206,24 @@ int new_rtcp_send( struct rtp_endpoint *ep, void *d )/*RFC3550*/
+ 	//ep->last_timestamp = ( ep->start_timestamp + timestamp )& 0xFFFFFFFF;
+ 
+ 	ep->rtcp_send_timestamp = os_jiffies();
++#if defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE
++	// EarCam: a sender report must give wall clock and RTP time of the SAME instant (RFC 3550, 6.4.1).
++	// The original used gettimeofday() (system time) for the one and the capture time of the last sent
++	// frame (ep->last_timestamp) for the other; the gap varies with the Wi-Fi delay, so every report moved
++	// the players' clock ("no reference clock", "PCR is called too late" in VLC). Both now come from
++	// os_jiffies() at this moment, the clock the frames are stamped with (set_stream_data_time(...,
++	// os_jiffies()) in video_app.c), with the video RTP rate of 90 kHz (90 ticks per ms).
++	uint64 now_ms = os_jiffies();
++	uint32 rtp_now = ep->start_timestamp + (uint32)(now_ms * 90);
++	ntp_sec = (uint32)(now_ms / 1000) + 0x83AA7E80;
++	ntp_usec = (uint32)((((uint64)(now_ms % 1000)) << 32) / 1000);   // NTP fraction of a second
++	(void)now;
++#else
+ 	gettimeofday( &now, NULL );
+ 
+ 	ntp_sec = now.tv_sec + 0x83AA7E80;
+ 	ntp_usec = (double)( (double)now.tv_usec * (double)0x4000000 ) / 15625.0;
++#endif
+ 	
+ 	/*spook_log( SL_DEBUG, "ssrc=%u, ntp_sec=%u, ntp_usec=%u last_timestamp=%u packet_count=%d octet_count=%d",
+ 			x->ssrc, ntp_sec, ntp_usec, x->last_timestamp, x->packet_count, x->octet_count );*/
+@@ -219,7 +234,11 @@ int new_rtcp_send( struct rtp_endpoint *ep, void *d )/*RFC3550*/
+ 	PUT_32( buf + 4, ep->ssrc );
+ 	PUT_32( buf + 8, ntp_sec );
+ 	PUT_32( buf + 12, ntp_usec );
++#if defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE
++	PUT_32( buf + 16, rtp_now );
++#else
+ 	PUT_32( buf + 16, ep->last_timestamp);//ep->rtcp_send_timestamp*per_ms_incr+ep->start_timestamp );
++#endif
+ 	PUT_32( buf + 20, ep->packet_count );
+ 	PUT_32( buf + 24, ep->octet_count );
+ 	buf[28] = ( 2 << 6 ) | 1; // version; source count = 1
+diff --git a/sdk/include/lib/video/dvp/cmos_sensor/csi.h b/sdk/include/lib/video/dvp/cmos_sensor/csi.h
+index 2fd03af..d314baf 100644
+--- a/sdk/include/lib/video/dvp/cmos_sensor/csi.h
++++ b/sdk/include/lib/video/dvp/cmos_sensor/csi.h
+@@ -318,6 +318,11 @@ void vpp_put_psram(uint32 yuvbuf_addr,uint32 s_w,uint32 s_h);
+ #define DEV_SENSOR_SP0A20           (0||CMOS_AUTO_LOAD)
+ #endif
+ 
++// EarCam: BYD BF20A6 (TXW816 otoscope), driver generated from the stock firmware
++#ifndef DEV_SENSOR_BF20A6
++#define DEV_SENSOR_BF20A6           (0||CMOS_AUTO_LOAD)
++#endif
++
+ #if DEV_SENSOR_OV7725
+ extern const _Sensor_Ident_ ov7725_init;
+ extern SENSOR_OP_SECTION const _Sensor_Adpt_ ov7725_cmd;
+@@ -460,4 +465,9 @@ extern const _Sensor_Ident_ sp0a20_init;
+ extern SENSOR_OP_SECTION const _Sensor_Adpt_ sp0a20_cmd;
+ #endif
+ 
++#if DEV_SENSOR_BF20A6
++extern const _Sensor_Ident_ bf20a6_init;
++extern SENSOR_OP_SECTION const _Sensor_Adpt_ bf20a6_cmd;
++#endif
++
+ #endif
+diff --git a/sdk/lib/bus/iic/sensor/sensor_bf20a6.c b/sdk/lib/bus/iic/sensor/sensor_bf20a6.c
+new file mode 100644
+index 0000000..ed533d3
+--- /dev/null
++++ b/sdk/lib/bus/iic/sensor/sensor_bf20a6.c
+@@ -0,0 +1,80 @@
++/*
++ * BF20A6 (BYD, VGA, DVP) for the Taixin TXW81x SDK.
++ *
++ * EarCam: generated by tools/gen_bf20a6.py from the otoscope's stock firmware (hgSDK-v2.5.0.7-25841).
++ * Ident, init table (198 register/value pairs = 396 bytes) and settings come from the stock driver
++ * (YUV, MCLK 24 MHz). Frame size: 640x480 (full VGA): window registers 0x17/0x18 changed from 0x1e/0x96 (480 px, stock) to 0x00/0xa0;
++ * all other registers unchanged.
++ * Orientation: no mirror, no flip (0x4a = 0x00; the stock table sets 0x0c = both).
++ * I2C: write 0xDC / read 0xDD (7-bit 0x6E), ID register 0xFD = 0xA6 (0xFC = 0x20).
++ */
++#include "sys_config.h"
++#include "typesdef.h"
++#include "lib/video/dvp/cmos_sensor/csi.h"
++#include "tx_platform.h"
++#include "list.h"
++#include "dev.h"
++#include "hal/i2c.h"
++
++#if DEV_SENSOR_BF20A6
++
++SENSOR_INIT_SECTION static const unsigned char bf20a6InitTable[CMOS_INIT_LEN]=
++{
++	0xf2,0x01, 0x12,0x20, 0x3a,0x00, 0xe1,0x92, 0xe3,0x02, 0xe0,0x00,
++	0x2a,0x98, 0x2b,0x20, 0xcc,0x02, 0xcd,0x17, 0xc0,0x10, 0xc6,0x1d,
++	0x10,0x35, 0xe2,0x09, 0xe4,0x72, 0xe5,0x22, 0xe6,0x24, 0xe7,0x64,
++	0xe8,0xa2, 0x4a,0x00, 0x00,0x03, 0x1f,0x02, 0x22,0x02, 0x0c,0x31,
++	0x00,0x00, 0x60,0x81, 0x61,0x81, 0xa0,0x08, 0x01,0x1a, 0x02,0x15,
++	0x13,0x08, 0x8a,0x96, 0x8b,0x06, 0x87,0x18, 0x34,0x48, 0x35,0x40,
++	0x36,0x40, 0x71,0x44, 0x72,0x4a, 0x74,0xaa, 0x75,0xa9, 0x78,0x23,
++	0x79,0xa0, 0x7a,0x94, 0x7c,0x97, 0x40,0x30, 0x41,0x30, 0x42,0x28,
++	0x43,0x1f, 0x44,0x1c, 0x45,0x16, 0x46,0x13, 0x47,0x10, 0x48,0x0d,
++	0x49,0x0c, 0x4b,0x0a, 0x4c,0x0b, 0x4e,0x09, 0x4f,0x08, 0x50,0x08,
++	0x5f,0x29, 0x23,0x33, 0xa1,0x10, 0xa2,0x0f, 0xa3,0x35, 0xa4,0x05,
++	0xa5,0x20, 0xa6,0x56, 0xa7,0x18, 0xa8,0x1a, 0xa9,0x12, 0xaa,0x12,
++	0xab,0x16, 0xac,0xb1, 0xba,0x12, 0xbb,0x12, 0xad,0x12, 0xae,0x56,
++	0xaf,0x0a, 0x3b,0x30, 0x3c,0x12, 0x3d,0x22, 0x3e,0x3f, 0x3f,0x28,
++	0xb8,0xc3, 0xb9,0xa3, 0x39,0x47, 0x26,0x15, 0x27,0x19, 0x28,0x12,
++	0x29,0x16, 0xee,0x0d, 0x13,0x05, 0x81,0x20, 0x82,0x40, 0x83,0x30,
++	0x84,0x58, 0x85,0x30, 0x92,0x08, 0x8a,0x96, 0x91,0xff, 0x94,0xf2,
++	0x9a,0x18, 0xf0,0x46, 0x51,0x17, 0x52,0x03, 0x53,0x5f, 0x54,0x47,
++	0x55,0x66, 0x56,0x0f, 0x7e,0x14, 0x57,0x36, 0x58,0x2a, 0x59,0xaa,
++	0x5a,0xa8, 0x5b,0x43, 0x5c,0x10, 0x5d,0x00, 0x7d,0x36, 0x5e,0x10,
++	0xd6,0x80, 0xd5,0x20, 0xb0,0x84, 0xb5,0x08, 0xb1,0x80, 0xb2,0x80,
++	0xb3,0xd0, 0xb4,0xb0, 0x32,0x10, 0xa0,0x09, 0x00,0x03, 0x0b,0x02,
++	0x24,0x68, 0x72,0x4a, 0x74,0xa2, 0x78,0x23, 0x2b,0x20, 0xcc,0x02,
++	0xf0,0x43, 0x8a,0x96, 0x86,0x30, 0x78,0x01, 0x71,0x40, 0xd6,0x88,
++	0x24,0x3a, 0xa5,0x16, 0xb2,0xa8, 0x23,0x00, 0x74,0xa2, 0x24,0x60,
++	0xd6,0x8c, 0x4a,0x00, 0x70,0x0e, 0x17,0x00, 0x18,0xa0, 0x19,0x00,
++	0x1a,0x78, 0x19,0x00, 0x1a,0x78, 0x24,0x6b, 0x6f,0x48, 0xa7,0x18,
++	0xa8,0x1a, 0xa4,0x19, 0xa5,0x1c, 0x28,0x16, 0x29,0x18, 0xa2,0x08,
++	0xa3,0x0a, 0x23,0x33, 0x94,0x12, 0x95,0xf1, 0xb1,0x72, 0xb2,0x80,
++	0xb2,0x6f, 0xa0,0x08, 0x01,0x05, 0x02,0x26, 0xb1,0x77, 0xb2,0xaa,
++	0x34,0x48, 0x35,0x30, 0x36,0x40, 0xa0,0x08, 0x01,0x06, 0x02,0x28,
++	0xa2,0x04, 0xa3,0x06, 0xa4,0x26, 0xa5,0x30, 0xa0,0x09, 0x5f,0x21,
++	0xa1,0x30, 0x24,0x5c, 0x94,0x02, 0xb1,0xb0, 0xb2,0x90, 0x80,0x88,
++	-1,-1};
++
++SENSOR_OP_SECTION const _Sensor_Adpt_ bf20a6_cmd=
++{
++	.typ = 1, //YUV
++	.pixelw = 640,
++	.pixelh= 480,
++	.hsyn = 1,
++	.vsyn = 1,
++	.rduline = 0,
++	.rawwide = 1,
++	.colrarray = 2,//0:_RGRG_ 1:_GRGR_,2:_BGBG_,3:_GBGB_
++	.init = (uint8 *)bf20a6InitTable,
++	.rotate_adapt = {0},
++	.mclk = 24000000,
++	.p_fun_adapt = {NULL,NULL,NULL},
++	.p_xc7016_adapt = {NULL},
++};
++
++const _Sensor_Ident_ bf20a6_init=
++{
++	0xa6,0xdc,0xdd,0x01,0x01,0xfd,
++};
++
++#endif
+diff --git a/sdk/lib/video/dvp/cmos_sensor/csi_v2.c b/sdk/lib/video/dvp/cmos_sensor/csi_v2.c
+index 60e97d5..c729cc0 100644
+--- a/sdk/lib/video/dvp/cmos_sensor/csi_v2.c
++++ b/sdk/lib/video/dvp/cmos_sensor/csi_v2.c
+@@ -148,6 +148,9 @@ static const _Sensor_Ident_ *devSensorInitTable[] = {
+ #if DEV_SENSOR_SP0A20
+ 	&sp0a20_init,
+ #endif
++#if DEV_SENSOR_BF20A6
++	&bf20a6_init,
++#endif
+ 
+ 	NULL,
+ };
+@@ -257,6 +260,9 @@ static const _Sensor_Adpt_ *devSensorOPTable[] = {
+ #if DEV_SENSOR_SP0A20
+ 	&sp0a20_cmd,
+ #endif
++#if DEV_SENSOR_BF20A6
++	&bf20a6_cmd,
++#endif
+ 
+ };
+ 
+@@ -366,6 +372,9 @@ static const char *devSensorNameTable[] = {
+ #if DEV_SENSOR_SP0A20
+     "sp0a20",
+ #endif
++#if DEV_SENSOR_BF20A6
++    "bf20a6",
++#endif
+ };
+ 
+ #if IPF_EN
+@@ -1976,8 +1985,15 @@ bool csi_yuv_mode(){
+ 	vpp_set_watermark1_size(vpp_test,48,48);
+ 	vpp_set_watermark1_mode(vpp_test,0);
+ 	vpp_set_water1_rc(vpp_test,0);
+-	
++
++#if defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE
++	// EarCam: the otoscope has DVP data lines D5 and D6 swapped; its stock firmware sets this swap
++	// (dvp ioctl 14 = DVP_IOCTL_CMD_EX_D5_D6 with 1, at 0x18017e58 in its image). Without it bits 5
++	// and 6 of every pixel byte are exchanged: shapes are fine, brightness and colours look posterized.
++	dvp_set_exchange_d5_d6(dvp_test,1);
++#else
+ 	dvp_set_exchange_d5_d6(dvp_test,0);
++#endif
+ 	
+ 	os_printf("csi IRQ init\r\n");
+ 	dvp_request_irq(dvp_test,SII_ISR, (dvp_irq_hdl )&dvp_sip_isr,0);

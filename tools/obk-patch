@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+# EarCam: die eigenen Änderungen an SDK und OpenBeken als Patches nach src/openbeken/patches/ schreiben.
+#
+#   tools/obk-patch
+#
+# src/openbeken/patches/opentxw81x-earcam.patch  alle Änderungen im Untermodul sdk/OpenTXW81X
+# src/openbeken/patches/obk-earcam.patch         alle Änderungen in OpenBeken selbst (src/, platforms/)
+# Neue Dateien kommen mit (git add -N), Build-Reste (*.o, *.d, *.O) nicht. tools/obk spielt die Patches
+# auf einem frischen Stand wieder ein.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OBK="$ROOT/extern/OpenBK7231T_App"
+SUB="$OBK/sdk/OpenTXW81X"
+OUT="$ROOT/src/openbeken/patches"
+
+SUB_NEW=(sdk/lib/bus/iic/sensor/sensor_bf20a6.c)
+OBK_NEW=(src/hal/txw81x/hal_adc_txw81x.c src/hal/txw81x/hal_gsensor_txw81x.c)
+
+git -C "$SUB" add -N "${SUB_NEW[@]}"
+git -C "$SUB" diff > "$OUT/opentxw81x-earcam.patch"
+git -C "$SUB" reset -q -- "${SUB_NEW[@]}"
+
+git -C "$OBK" add -N "${OBK_NEW[@]}"
+git -C "$OBK" diff -- src platforms > "$OUT/obk-earcam.patch"
+git -C "$OBK" reset -q -- "${OBK_NEW[@]}"
+
+for f in "$OUT"/opentxw81x-earcam.patch "$OUT"/obk-earcam.patch; do
+    echo "$(basename "$f"): $(grep -c '^diff --git' "$f") Dateien"
+    grep '^diff --git' "$f" | sed 's/^diff --git a\//  /; s/ b\/.*//'
+done

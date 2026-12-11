@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# EarCam: der erste Anlauf, OpenBeken als Kamera-Firmware (Ziel OpenTXW81X). Abgelöst durch tools/fw.
+#
+#   tools/obk                     bauen; Ergebnis in extern/OpenBK7231T_App/output/<Version>/
+#   APP_VERSION=test1 tools/obk   mit eigener Versionsbezeichnung
+#
+# Holt beim ersten Lauf OpenBeken (Stand OBK_REF aus tools/versions.env) nach extern/OpenBK7231T_App samt
+# dem Untermodul sdk/OpenTXW81X (Taixin-SDK mit C-SKY-GCC, rund 550 MB) und spielt die EarCam-Patches aus
+# src/openbeken/patches/ ein (z. B. den BF20A6-Treiber), sofern noch nicht geschehen.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+OBK="$ROOT/extern/OpenBK7231T_App"
+SUB="$OBK/sdk/OpenTXW81X"
+# shellcheck disable=SC1091
+source <(grep -E '^[A-Z_]+=' "$ROOT/tools/versions.env")
+
+if [ ! -d "$OBK/.git" ]; then
+    mkdir -p "$OBK"
+    git -C "$OBK" init -q
+    git -C "$OBK" remote add origin https://github.com/openshwprojects/OpenBK7231T_App.git
+fi
+if [ "$(git -C "$OBK" rev-parse HEAD 2>/dev/null || true)" != "$OBK_REF" ]; then
+    git -C "$OBK" fetch -q --depth 1 origin "$OBK_REF"
+    git -C "$OBK" checkout -q FETCH_HEAD
+fi
+
+git -C "$OBK" submodule update --init --recursive --depth=1 sdk/OpenTXW81X
+# opentxw81x-*.patch gilt für das SDK-Untermodul, obk-*.patch für OpenBeken selbst
+for p in "$ROOT"/src/openbeken/patches/*.patch; do
+    [ -f "$p" ] || continue
+    case "$(basename "$p")" in obk-*) DIR="$OBK" ;; *) DIR="$SUB" ;; esac
+    if git -C "$DIR" apply --reverse --check "$p" 2>/dev/null; then
+        echo "Patch schon eingespielt: $(basename "$p")"
+    elif git -C "$DIR" apply --check "$p" 2>/dev/null; then
+        git -C "$DIR" apply "$p"
+        echo "Patch eingespielt: $(basename "$p")"
+    else
+        echo "Patch $(basename "$p") passt weder zum ursprünglichen noch zum gepatchten Stand von $DIR." >&2
+        echo "Vermutlich wurde dort von Hand weiter geändert; den Patch dann mit tools/obk-patch neu erzeugen." >&2
+        exit 1
+    fi
+done
+
+# project_config.h steckt (über sys_config.h) in fast jeder Quelle, die Makefiles kennen diese Abhängigkeit
+# aber nicht: Nach einer Änderung daran alle älteren Objektdateien löschen, sonst gelten z. B. alte Pins
+# weiter. Gelöscht werden nur Build-Ergebnisse: sdk/OpenTXW81X/tools/ bleibt außen vor, dort liegt die
+# ausgepackte C-SKY-Toolchain samt ihrer eigenen crt0.o & Co.
+CFG="$SUB/project/project_config.h"
+stale() { find "$SUB" "$OBK/src" "$OBK/libraries" -path "$SUB/tools" -prune -o -name '*.o' ! -newer "$CFG" -print; }
+STALE=$(stale | wc -l)
+if [ "$STALE" -gt 0 ]; then
+    echo "project_config.h ist neuer als $STALE Objektdateien: alles neu übersetzen"
+    stale | xargs -r rm -f
+fi
+
+VERSION="${APP_VERSION:-earcam-$(date +%Y%m%d-%H%M)}"
+# Version und Build-Zeit stecken als Makro in einigen Quellen. Bei neuer APP_VERSION übersetzt make sie sonst
+# nicht neu, und im Image (und im Log) stünde die alte Version.
+grep -rl USER_SW_VER "$OBK/src" --include=*.c | while read -r f; do rm -f "${f%.c}.o"; done
+make -C "$OBK" OpenTXW81X APP_VERSION="$VERSION"
+echo
+ls -la "$OBK/output/$VERSION/"

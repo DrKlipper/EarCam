@@ -1,0 +1,774 @@
+diff --git a/platforms/TXW81X/OpenBeken.mk b/platforms/TXW81X/OpenBeken.mk
+index 640bc78..ba36134 100644
+--- a/platforms/TXW81X/OpenBeken.mk
++++ b/platforms/TXW81X/OpenBeken.mk
+@@ -1,9 +1,15 @@
+ OBK_DIR = ../../..
+ 
+ CFLAGS +=  -DPLATFORM_TXW81X
++# EarCam: verbose log from the first boot on (5 = LOG_EXTRADEBUG; "loglevel 3" in the console lowers it)
++CFLAGS +=  -DOBK_DEFAULT_LOGLEVEL=5
++# EarCam: device name, setup AP "EarWaxoscope_AABBCCDD", hostname/MQTT client "earwaxoscopeAABBCCDD"
++CFLAGS +=  -DOBK_DEVICENAME_LONG=\"EarWaxoscope\" -DOBK_DEVICENAME_SHORT=\"earwaxoscope\"
+ 
+ INCLUDES += -I$(OBK_DIR)/libraries/easyflash/inc
+ 
++SRC_C  += $(OBK_DIR)/src/hal/txw81x/hal_adc_txw81x.c
++SRC_C  += $(OBK_DIR)/src/hal/txw81x/hal_gsensor_txw81x.c
+ SRC_C  += $(OBK_DIR)/src/hal/txw81x/hal_flashVars_txw81x.c
+ SRC_C  += $(OBK_DIR)/src/hal/txw81x/hal_flashConfig_txw81x.c
+ SRC_C  += $(OBK_DIR)/src/hal/txw81x/hal_generic_txw81x.c
+diff --git a/src/driver/drv_txw81x_camera.c b/src/driver/drv_txw81x_camera.c
+index ecf9353..3021464 100644
+--- a/src/driver/drv_txw81x_camera.c
++++ b/src/driver/drv_txw81x_camera.c
+@@ -71,6 +71,32 @@ void CMD_ShowTimestamp(const void* context, const char* cmd, const char* args, i
+ 	vpp_set_watermark0_enable(vpp_test, showTimestamp);
+ }
+ 
++#if defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE
++// EarCam: mirror/flip of the BF20A6 at runtime. Register 0x4a: bit 3 = horizontal mirror, bit 2 = vertical
++// flip (as in Espressif's esp32-camera bf20a6.c). The stock table sets both (turned by 180 degrees), our
++// table clears them. iic_test is the sensor's I2C device in csi_v2.c, already addressed to the sensor.
++#include "hal/i2c.h"
++extern struct i2c_device* iic_test;
++
++static commandResult_t CMD_CamFlip(const void* context, const char* cmd, const char* args, int cmdFlags)
++{
++	// The picture settings are channels 1 (mirror), 2 (flip) and 3 (automatic 180 degrees), applied by
++	// hal_gsensor_txw81x.c; this command only sets them, so the web switches show the same state.
++	Tokenizer_TokenizeString(args, 0);
++	if(Tokenizer_GetArgsCount() >= 2)
++	{
++		CHANNEL_Set(1, Tokenizer_GetArgInteger(0) ? 1 : 0, 0);
++		CHANNEL_Set(2, Tokenizer_GetArgInteger(1) ? 1 : 0, 0);
++		CHANNEL_Set(3, 0, 0);   // manual setting: the g-sensor must not undo it
++	}
++	int EarCam_CamReg(uint8 reg, uint8 mask, uint8 bits);
++	int val = EarCam_CamReg(0x4a, 0, 0);   // opens and closes the sensor I2C (csi_v2.c closes it after init)
++	ADDLOG_INFO(LOG_FEATURE_CMD, "CAM_Flip: mirror %d, flip %d, auto %d; BF20A6 register 0x4a = %d (0x%02x)%s",
++		CHANNEL_Get(1), CHANNEL_Get(2), CHANNEL_Get(3), val, val & 0xff, isStarted ? "" : " (camera not started)");
++	return CMD_RES_OK;
++}
++#endif
++
+ void TXW_Cam_Init(void)
+ {
+ 	if(!isStarted)
+@@ -91,7 +117,9 @@ void TXW_Cam_Init(void)
+ 		bool csi_open();
+ 		if(csi_ret)
+ 			csi_open();
+-		audio_adc_init();
++#if !(defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE)
++		audio_adc_init();   // EarCam: no microphone, and no audio track in the RTSP session (live.c)
++#endif
+ 		spook_init();
+ 	}
+ 	isStarted = true;
+@@ -101,6 +129,13 @@ void TXW_Cam_Init(void)
+ 	//cmddetail:"fn":"CMD_ShowTimestamp","file":"driver/drv_txw81x_camera.c","requires":"NTP",
+ 	//cmddetail:"examples":"CAM_Show_Timestamp 1"}
+ 	CMD_RegisterCommand("CAM_Show_Timestamp", CMD_ShowTimestamp, NULL);
++#if defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE
++	//cmddetail:{"name":"CAM_Flip","args":"[mirror 0/1] [flip 0/1]",
++	//cmddetail:"descr":"EarCam: set mirror (channel 1) and flip (channel 2) and switch the automatic 180 degree turn off. Without arguments it shows the current setting. 'CAM_Flip 1 1' turns the picture by 180 degrees.",
++	//cmddetail:"fn":"CMD_CamFlip","file":"driver/drv_txw81x_camera.c","requires":"",
++	//cmddetail:"examples":"CAM_Flip 1 1"}
++	CMD_RegisterCommand("CAM_Flip", CMD_CamFlip, NULL);
++#endif
+ }
+ 
+ void TXW_Cam_RunEverySecond(void)
+diff --git a/src/hal/txw81x/hal_adc_txw81x.c b/src/hal/txw81x/hal_adc_txw81x.c
+new file mode 100644
+index 0000000..f16caa7
+--- /dev/null
++++ b/src/hal/txw81x/hal_adc_txw81x.c
+@@ -0,0 +1,69 @@
++#ifdef PLATFORM_TXW81X
++
++// EarCam: ADC for the Taixin TXW81x, written after the SDK's lib/key/power_checkkey.c and the way the
++// otoscope's stock firmware reads its battery (ADC0, channel = pin number, 12-bit raw value).
++// pinNumber is the OpenBeken pin index, i.e. the position in g_pins (PA01 = 1).
++
++#include "../hal_adc.h"
++#include "../../new_common.h"
++#include "../../logging/logging.h"
++#include "sys_config.h"
++#include "typesdef.h"
++#include "dev/adc/hgadc_v0.h"
++#include "hal_pinmap_txw81x.h"
++
++static struct adc_device* g_adc = NULL;
++static uint32_t g_adcChannels = 0;   // one bit per pin index below 32 that is registered as a channel
++
++void HAL_ADC_Init(int pinNumber)
++{
++	if(pinNumber < 0 || pinNumber >= g_numPins)
++		return;
++	if(!g_adc)
++	{
++		g_adc = (struct adc_device*)dev_get(HG_ADC0_DEVID);
++		if(!g_adc)
++		{
++			ADDLOG_ERROR(LOG_FEATURE_PINS, "ADC: device HG_ADC0 not found");
++			return;
++		}
++		// may already be open (the SDK uses ADC0 for internal channels too); that is fine
++		int32 r = adc_open(g_adc);
++		ADDLOG_INFO(LOG_FEATURE_PINS, "ADC: adc_open(HG_ADC0) -> %d", (int)r);
++	}
++	if(pinNumber < 32 && (g_adcChannels & (1u << pinNumber)))
++		return;
++	uint32 pin = g_pins[pinNumber].pin;
++	gpio_set_mode(pin, GPIO_PULL_NONE, GPIO_PULL_LEVEL_NONE);
++	int32 r = adc_add_channel(g_adc, pin);
++	ADDLOG_INFO(LOG_FEATURE_PINS, "ADC: add channel %s (pin %u) -> %d", g_pins[pinNumber].name, (unsigned)pin, (int)r);
++	if(r == RET_OK && pinNumber < 32)
++		g_adcChannels |= 1u << pinNumber;
++}
++
++int HAL_ADC_Read(int pinNumber)
++{
++	if(!g_adc || pinNumber < 0 || pinNumber >= g_numPins)
++		return 0;
++	uint32 raw = 0;
++	int32 r = adc_get_value(g_adc, g_pins[pinNumber].pin, &raw);
++	if(r != RET_OK)
++	{
++		ADDLOG_WARN(LOG_FEATURE_PINS, "ADC: read %s failed (%d)", g_pins[pinNumber].name, (int)r);
++		return 0;
++	}
++	ADDLOG_EXTRADEBUG(LOG_FEATURE_PINS, "ADC: %s raw %u", g_pins[pinNumber].name, (unsigned)raw);
++	return (int)raw;
++}
++
++void HAL_ADC_Deinit(int pinNumber)
++{
++	if(!g_adc || pinNumber < 0 || pinNumber >= g_numPins)
++		return;
++	adc_delete_channel(g_adc, g_pins[pinNumber].pin);
++	if(pinNumber < 32)
++		g_adcChannels &= ~(1u << pinNumber);
++	ADDLOG_INFO(LOG_FEATURE_PINS, "ADC: channel %s removed", g_pins[pinNumber].name);
++}
++
++#endif // PLATFORM_TXW81X
+diff --git a/src/hal/txw81x/hal_gsensor_txw81x.c b/src/hal/txw81x/hal_gsensor_txw81x.c
+new file mode 100644
+index 0000000..dae8206
+--- /dev/null
++++ b/src/hal/txw81x/hal_gsensor_txw81x.c
+@@ -0,0 +1,284 @@
++#ifdef PLATFORM_TXW81X
++
++// EarCam: picture settings (mirror, flip, automatic 180 degree turn) and the g-sensor of the TXW816
++// otoscope. See docs/protokoll.md sections 20, 26 and 27.
++//
++// Settings are OpenBeken channels, so they appear as controls on the device's main web page, act
++// immediately (check live in VLC/OBS) and are remembered across restarts (start value -1, flash vars):
++//   channel 1  "Spiegeln waagerecht"  BF20A6 register 0x4a bit 3
++//   channel 2  "Spiegeln senkrecht"   BF20A6 register 0x4a bit 2 (both together = turned by 180 degrees)
++//   channel 3  "Automatisch 180°"     g-sensor turns the picture over when the camera is upside down
++//   channel 4  "Oben im Bild ist"     which g-sensor axis points up while the picture is upright
++//   channel 5  "Drehwinkel"           read-only: turn about the viewing axis, -180..180 degrees
++//   channel 6  "Akku (mV)"            read-only, set by hal_main_txw81x.c
++// A turn by 90 degrees is not possible on the camera (no frame buffer, see section 27); it belongs in the
++// receiver.
++//
++// The g-sensor is a MiraMEMS DA2xx accelerometer (chip id 0x13 in register 0x01, data in 0x02..0x07) at
++// 7-bit address 0x27 on I2C1 (PA4 SCL, PA5 SDA), driven like the stock firmware does (g_sensor_init at
++// 0x1800ffa4 in its image, tables at 0x18049eb4 / 0x18049ec4). Measured mounting: X = viewing direction
++// (camera pointing straight down: x = -1 g), Y and Z across it. With the "up" axis u from channel 4 and the
++// axis s 90 degrees from it, the turn is atan2(g.s, g.u). Beyond 100 degrees the picture is turned over,
++// below 80 degrees back (the gap avoids flicker). Looking within ~20 degrees of straight down or up the
++// turn is undefined and the state is kept.
++
++#include "../../new_common.h"
++#include "../../new_pins.h"
++#include "../../new_cfg.h"
++#include "../../logging/logging.h"
++#include "../../cmnds/cmd_public.h"
++#include "sys_config.h"
++#include "typesdef.h"
++#include "project_config.h"
++#include "hal/i2c.h"
++#include <math.h>
++#include <stdlib.h>
++
++#if defined(EARCAM_OTOSCOPE) && EARCAM_OTOSCOPE
++
++#define CH_MIRROR 1
++#define CH_FLIP   2
++#define CH_AUTO   3
++#define CH_UP     4
++#define CH_TURN   5
++#define CH_BAT    6
++
++#define GS_ADDR      0x27
++#define GS_ID_REG    0x01
++#define GS_ID        0x13
++#define GS_DELAY_REG 0xFC   // pseudo register in the stock table: wait <value> ms
++
++#define GS_FLIP_DEG     100
++#define GS_UNFLIP_DEG    80
++#define GS_MIN_SIDE_PCT  35   // gravity across the viewing axis below 35 % of 1 g: turn undefined
++
++static const uint8 gs_init[][2] = {
++	{ 0x00, 0x24 }, { GS_DELAY_REG, 5 }, { 0x0F, 0x61 }, { 0x11, 0x34 }, { 0x10, 0x09 }, { GS_DELAY_REG, 5 },
++	{ 0x7F, 0x05 }, { 0x7F, 0x69 }, { 0x7F, 0xBD }, { GS_DELAY_REG, 5 },
++};
++
++extern struct i2c_device* iic_test;   // camera sensor I2C (csi_v2.c), addressed to the BF20A6
++extern bool isStarted;                // camera driver started (drv_txw81x_camera.c)
++
++static struct i2c_device* g_gs = NULL;
++static int g_gsOk = 0;
++static int g_xyz[3] = { 0, 0, 0 };
++static int g_turnDeg = 0;              // turn about the viewing axis, -180..180
++static int g_sidePct = 0;              // gravity across the viewing axis in % of the total
++static int g_turned = 0;               // automatic 180 degree turn active
++static int g_lastReg = -1;             // last value of the mirror/flip bits written to the camera
++
++static int GS_Write(uint8 reg, uint8 val)
++{
++	int8 r = (int8)reg, v = (int8)val;
++	return i2c_write(g_gs, &r, 1, &v, 1);
++}
++
++static int GS_Read(uint8 reg, uint8* val)
++{
++	int8 r = (int8)reg;
++	return i2c_read(g_gs, &r, 1, (int8*)val, 1);
++}
++
++static int GS_Init(void)
++{
++	g_gs = (struct i2c_device*)dev_get(HG_I2C1_DEVID);
++	if(!g_gs)
++	{
++		ADDLOG_ERROR(LOG_FEATURE_I2C, "EarCam g-sensor: I2C1 (HG_I2C1_DEVID) is not registered");
++		return 0;
++	}
++	// as the stock firmware: master, 7-bit, 346 kHz, SDA delay and filter 20
++	int r = i2c_open(g_gs, IIC_MODE_MASTER, IIC_ADDR_7BIT, 0);
++	i2c_set_baudrate(g_gs, 346000);
++	i2c_ioctl(g_gs, IIC_SDA_OUTPUT_DELAY, 20);
++	i2c_ioctl(g_gs, IIC_FILTERING, 20);
++	i2c_ioctl(g_gs, IIC_SET_DEVICE_ADDR, GS_ADDR);
++	uint8 id = 0xff;
++	int rr = GS_Read(GS_ID_REG, &id);
++	ADDLOG_INFO(LOG_FEATURE_I2C, "EarCam g-sensor: i2c_open %d, chip id at 0x%02x reg 0x%02x = 0x%02x (expected 0x%02x, read %d)",
++		r, GS_ADDR, GS_ID_REG, id, GS_ID, rr);
++	if(id != GS_ID)
++		return 0;
++	for(unsigned i = 0; i < sizeof(gs_init) / sizeof(gs_init[0]); i++)
++	{
++		if(gs_init[i][0] == GS_DELAY_REG)
++			os_sleep_ms(gs_init[i][1]);
++		else
++			GS_Write(gs_init[i][0], gs_init[i][1]);
++	}
++	ADDLOG_INFO(LOG_FEATURE_I2C, "EarCam g-sensor: init table written (%d entries)", (int)(sizeof(gs_init) / sizeof(gs_init[0])));
++	return 1;
++}
++
++// X, Y, Z: low/high byte each in 0x02..0x07, 14 bit left-aligned (raw counts, only the direction matters)
++static int GS_ReadXYZ(int* xyz)
++{
++	uint8 b[6];
++	for(int i = 0; i < 6; i++)
++		if(GS_Read(0x02 + i, &b[i]) != RET_OK)
++			return 0;
++	for(int i = 0; i < 3; i++)
++		xyz[i] = ((int16)(b[2 * i] | (b[2 * i + 1] << 8))) >> 2;
++	return 1;
++}
++
++// Turn about the viewing axis (X) for the "up" axis selected in channel 4: 0 +Z, 1 +Y, 2 -Z, 3 -Y
++static void GS_UpdateTurn(int up)
++{
++	float y = (float)g_xyz[1], z = (float)g_xyz[2], x = (float)g_xyz[0];
++	float u, s;
++	switch(up & 3)
++	{
++		case 1:  u = y;  s = -z; break;
++		case 2:  u = -z; s = -y; break;
++		case 3:  u = -y; s = z;  break;
++		default: u = z;  s = y;  break;
++	}
++	float total = sqrtf(x * x + y * y + z * z);
++	g_sidePct = total > 0 ? (int)(100.0f * sqrtf(y * y + z * z) / total) : 0;
++	g_turnDeg = (int)(atan2f(s, u) * 57.29578f);
++}
++
++// Read-modify-write of a BF20A6 register. csi_v2.c closes the sensor I2C (iic_test, I2C2) right after the
++// init table (i2c_close at "SENSR ident ok"), so every access opens it with the init settings (120 kHz, SDA
++// delay and filter 20, strong output, 7-bit address 0x6E = write command 0xDC >> 1) and closes it again.
++// mask = 0 only reads. Returns the value read back afterwards, or -1 if the sensor did not answer.
++int EarCam_CamReg(uint8 reg, uint8 mask, uint8 bits)
++{
++	if(!isStarted || !iic_test)
++		return -1;
++	int8 r = (int8)reg, val = 0;
++	int ret;
++	i2c_open(iic_test, IIC_MODE_MASTER, IIC_ADDR_7BIT, 0);
++	i2c_set_baudrate(iic_test, 120000);
++	i2c_ioctl(iic_test, IIC_SDA_OUTPUT_DELAY, 20);
++	i2c_ioctl(iic_test, IIC_FILTERING, 20);
++	i2c_ioctl(iic_test, IIC_STRONG_OUTPUT, 1);
++	i2c_ioctl(iic_test, IIC_SET_DEVICE_ADDR, 0xDC >> 1);
++	ret = i2c_read(iic_test, &r, 1, &val, 1);
++	if(ret == RET_OK && mask)
++	{
++		val = (int8)(((uint8)val & ~mask) | (bits & mask));
++		i2c_write(iic_test, &r, 1, &val, 1);
++		val = 0;
++		ret = i2c_read(iic_test, &r, 1, &val, 1);
++	}
++	i2c_close(iic_test);
++	return ret == RET_OK ? (uint8)val : -1;
++}
++
++// Apply mirror/flip from channels 1/2, both inverted while the automatic 180 degree turn is active
++static void View_Apply(void)
++{
++	if(!isStarted || !iic_test)
++		return;   // camera driver not running (yet): applied on the next pass once it is
++	int mirror = CHANNEL_Get(CH_MIRROR) ? 1 : 0;
++	int flip = CHANNEL_Get(CH_FLIP) ? 1 : 0;
++	int bits = ((mirror ^ g_turned) << 3) | ((flip ^ g_turned) << 2);
++	if(bits == g_lastReg)
++		return;
++	int rb = EarCam_CamReg(0x4a, 0x0c, (uint8)bits);
++	if(rb < 0 || (rb & 0x0c) != bits)
++	{
++		static int fails = 0;
++		if(fails++ % 25 == 0)   // at most every 5 s
++			ADDLOG_ERROR(LOG_FEATURE_I2C, "EarCam view: writing BF20A6 0x4a bits 0x%02x failed (read back %d), retrying", bits, rb);
++		return;   // g_lastReg unchanged: next pass retries
++	}
++	g_lastReg = bits;
++	ADDLOG_INFO(LOG_FEATURE_I2C, "EarCam view: BF20A6 0x4a = 0x%02x read back (mirror %d, flip %d, auto turn %d, turn %d deg)",
++		rb, mirror, flip, g_turned, g_turnDeg);
++}
++
++static void GS_Task(void* arg)
++{
++	int n = 0;
++	while(1)
++	{
++		os_sleep_ms(200);
++		if(g_gsOk && GS_ReadXYZ(g_xyz))
++		{
++			GS_UpdateTurn(CHANNEL_Get(CH_UP));
++			int defined = g_sidePct >= GS_MIN_SIDE_PCT;
++			if(!CHANNEL_Get(CH_AUTO))
++				g_turned = 0;
++			else if(defined && abs(g_turnDeg) > GS_FLIP_DEG)
++				g_turned = 1;
++			else if(defined && abs(g_turnDeg) < GS_UNFLIP_DEG)
++				g_turned = 0;
++			if(++n % 10 == 0)   // every 2 s
++				ADDLOG_DEBUG(LOG_FEATURE_I2C, "EarCam g-sensor: x %d y %d z %d, turn %d deg, across %d %%%s, auto %d, turned %d",
++					g_xyz[0], g_xyz[1], g_xyz[2], g_turnDeg, g_sidePct, defined ? "" : " (looking up/down: keep)",
++					CHANNEL_Get(CH_AUTO), g_turned);
++		}
++		View_Apply();   // also without g-sensor: mirror/flip switches act within 200 ms
++	}
++}
++
++// Called once a second from the main loop (hal_main_txw81x.c): read-only channels are set there, in the
++// thread OpenBeken expects for channel changes.
++void EarCam_View_EverySecond(void)
++{
++	static int lastShown = 9999;
++	if(g_gsOk && abs(g_turnDeg - lastShown) >= 3)
++	{
++		lastShown = g_turnDeg;
++		CHANNEL_Set(CH_TURN, g_turnDeg, 0);
++	}
++}
++
++void EarCam_View_SetBattery(int mv)
++{
++	CHANNEL_Set(CH_BAT, mv, 0);
++}
++
++static commandResult_t CMD_GSensor(const void* context, const char* cmd, const char* args, int cmdFlags)
++{
++	ADDLOG_INFO(LOG_FEATURE_I2C, "GSensor: %s, x %d y %d z %d, up axis %d, turn %d deg, across %d %%, auto %d, turned %d, "
++		"mirror %d, flip %d", g_gsOk ? "ok" : "not found", g_xyz[0], g_xyz[1], g_xyz[2], CHANNEL_Get(CH_UP), g_turnDeg,
++		g_sidePct, CHANNEL_Get(CH_AUTO), g_turned, CHANNEL_Get(CH_MIRROR), CHANNEL_Get(CH_FLIP));
++	return CMD_RES_OK;
++}
++
++void EarCam_View_Start(void)
++{
++	// channel types live in the config, labels and enum texts only in RAM: set them on every boot
++	int first = CHANNEL_GetType(CH_MIRROR) != ChType_Toggle;
++	CHANNEL_SetType(CH_MIRROR, ChType_Toggle);
++	CHANNEL_SetType(CH_FLIP, ChType_Toggle);
++	CHANNEL_SetType(CH_AUTO, ChType_Toggle);
++	CHANNEL_SetType(CH_UP, ChType_Enum);
++	CHANNEL_SetType(CH_TURN, ChType_ReadOnly);
++	CHANNEL_SetType(CH_BAT, ChType_ReadOnly);
++	for(int ch = CH_MIRROR; ch <= CH_UP; ch++)
++		CFG_SetChannelStartupValue(ch, -1);   // remember the last value
++	CHANNEL_SetLabel(CH_MIRROR, "Spiegeln waagerecht", 1);
++	CHANNEL_SetLabel(CH_FLIP, "Spiegeln senkrecht", 1);
++	CHANNEL_SetLabel(CH_AUTO, "Automatisch 180 Grad (Lagesensor)", 1);
++	CHANNEL_SetLabel(CH_UP, "Oben im Bild ist", 0);
++	CHANNEL_SetLabel(CH_TURN, "Drehwinkel (Grad)", 0);
++	CHANNEL_SetLabel(CH_BAT, "Akku (mV)", 0);
++	CMD_ExecuteCommand("SetChannelEnum 4 0:+Z 1:+Y 2:-Z 3:-Y", 0);
++	if(first)
++	{
++		ADDLOG_INFO(LOG_FEATURE_CFG, "EarCam view: first start, setting channels 1-6 up (all off, up = +Z)");
++		CHANNEL_Set(CH_MIRROR, 0, 0);
++		CHANNEL_Set(CH_FLIP, 0, 0);
++		CHANNEL_Set(CH_AUTO, 0, 0);
++		CHANNEL_Set(CH_UP, 0, 0);
++	}
++	ADDLOG_INFO(LOG_FEATURE_CFG, "EarCam view: mirror %d, flip %d, auto %d, up axis %d",
++		CHANNEL_Get(CH_MIRROR), CHANNEL_Get(CH_FLIP), CHANNEL_Get(CH_AUTO), CHANNEL_Get(CH_UP));
++
++	//cmddetail:{"name":"GSensor","args":"",
++	//cmddetail:"descr":"EarCam: show g-sensor values, turn about the viewing axis and picture settings.",
++	//cmddetail:"fn":"CMD_GSensor","file":"hal/txw81x/hal_gsensor_txw81x.c","requires":"","examples":"GSensor"}
++	CMD_RegisterCommand("GSensor", CMD_GSensor, NULL);
++
++	g_gsOk = GS_Init();
++	os_task_create("earcam_view", GS_Task, NULL, OS_TASK_PRIORITY_NORMAL, 0, NULL, 2048);
++}
++
++#endif // EARCAM_OTOSCOPE
++#endif // PLATFORM_TXW81X
+diff --git a/src/hal/txw81x/hal_main_txw81x.c b/src/hal/txw81x/hal_main_txw81x.c
+index edb923b..54738ac 100644
+--- a/src/hal/txw81x/hal_main_txw81x.c
++++ b/src/hal/txw81x/hal_main_txw81x.c
+@@ -18,15 +18,203 @@ extern void TXW_TakeEvents();
+ uint8_t qc_mode = 0;
+ struct spi_nor_flash* obk_flash = NULL;
+ 
++#if EARCAM_OTOSCOPE
++// EarCam: TXW816 otoscope ("Suear"). Found by disassembling its stock firmware and by tests with the
++// debugger, see docs/protokoll.md sections 16, 20 and 22:
++//   PA3        power self-hold, also the green LED: must be 1 before the button is released
++//   PA2        WIFI_PWR_EN in Taixin's reference schematic; the stock firmware sets it with PA3
++//   PC4 + PC5  LED ring at the tip, lit only if both are 1
++//   PA0        blue LEDs on the board
++//   PA13       both buttons, pressed = 1
++//   PA14       1 while the charging cable is plugged in (measured: 1 on USB, 0 on battery)
++//   PA1        battery through a 1:1 divider: mV = raw * 5400 / 4096
++#include "hal/gpio.h"
++#include "../hal_adc.h"
++#include "../hal_generic.h"
++
++#define EARCAM_BAT_PIN_INDEX 1   // OpenBeken pin index of PA01
++
++// Undervoltage protection (docs/protokoll.md section 28). Without it a weak battery broke down as soon as
++// Wi-Fi started (about 6 s after power-on, "lvd fault"), every such start counted as a boot failure, and
++// after five OpenBeken stayed in safe mode. The stock firmware refuses to start below about 3.5 V.
++#define EARCAM_BOOT_MIN_MV   3400   // no charging cable and below this at power-on: do not start
++#define EARCAM_RUN_MIN_MV    3300   // no charging cable and below this ...
++#define EARCAM_RUN_LOW_CHECKS   3   // ... in 3 status checks in a row (every 10 s): switch off
++
++static int EarCam_OnUsb(void)
++{
++	return gpio_get_val(PA_14) ? 1 : 0;
++}
++
++static void EarCam_PowerHold(void)
++{
++	static const uint32 pins[] = { PA_3, PA_2, PC_4, PC_5 };
++	for(unsigned i = 0; i < sizeof(pins) / sizeof(pins[0]); i++)
++	{
++		gpio_set_val(pins[i], 1);
++		gpio_set_dir(pins[i], GPIO_DIR_OUTPUT);
++		gpio_iomap_output(pins[i], GPIO_IOMAP_OUTPUT);
++	}
++	os_printf("EarCam: power hold set: PA3=%d PA2=%d PC4=%d PC5=%d (read back)\r\n",
++		gpio_get_val(PA_3), gpio_get_val(PA_2), gpio_get_val(PC_4), gpio_get_val(PC_5));
++	// buttons: input with 100k pull-down, as in the stock firmware (pressed = 1)
++	gpio_set_dir(PA_13, GPIO_DIR_INPUT);
++	gpio_set_mode(PA_13, GPIO_PULL_DOWN, GPIO_PULL_LEVEL_100K);
++	gpio_iomap_input(PA_13, GPIO_IOMAP_INPUT);
++	os_printf("EarCam: button PA13=%d at boot\r\n", gpio_get_val(PA_13));
++}
++
++// Power off the way the stock firmware does ("auto close pwr", 0x18005f78 in its image): clear the LED
++// and power pins, PA3 last. The CPU keeps running and drains the supply; on USB the camera stays on.
++// A deliberate power-off is no boot failure: mark the boot complete, or OpenBeken would count it and
++// end up in safe mode after a few of them.
++static void EarCam_PowerOff(const char* reason, int lowBattery)
++{
++	static const uint32 pins[] = { PC_4, PC_5, PA_0, PA_2, PA_3 };
++	void HAL_FlashVars_SaveBootComplete();
++	HAL_FlashVars_SaveBootComplete();
++	os_printf("EarCam: power off (%s)\r\n", reason);
++	os_sleep_ms(50);   // let the line above leave the UART
++	for(unsigned i = 0; i < sizeof(pins) / sizeof(pins[0]); i++)
++		gpio_set_val(pins[i], 0);
++	os_sleep_ms(2000);
++	if(!lowBattery)
++	{
++		os_printf("EarCam: still powered after power off - USB connected?\r\n");
++		return;
++	}
++	// low battery: do not carry on (the button may still be held). If the charging cable is plugged in
++	// meanwhile, start again normally.
++	os_printf("EarCam: still powered (button held?) - waiting; plugging in the charging cable restarts\r\n");
++	while(1)
++	{
++		os_sleep_ms(500);
++		if(EarCam_OnUsb())
++		{
++			os_printf("EarCam: charging cable detected, restarting\r\n");
++			os_sleep_ms(100);
++			HAL_RebootModule();
++		}
++	}
++}
++
++// Blue LEDs blink n times: the "battery empty" signal before switching off (PA3, the green LED, is the
++// power latch and must stay on until the end)
++static void EarCam_BlinkBlue(int n)
++{
++	gpio_set_val(PC_4, 0);   // LED ring off, it draws most
++	gpio_set_val(PC_5, 0);
++	gpio_set_dir(PA_0, GPIO_DIR_OUTPUT);
++	gpio_iomap_output(PA_0, GPIO_IOMAP_OUTPUT);
++	for(int i = 0; i < n; i++)
++	{
++		gpio_set_val(PA_0, 1);
++		os_sleep_ms(150);
++		gpio_set_val(PA_0, 0);
++		os_sleep_ms(150);
++	}
++}
++
++// Called once a second: button (PA13) held for 3 checks in a row = power off. Counting starts only after
++// the button was released once, so holding it at power-on does not switch the camera off again.
++static void EarCam_ButtonCheck(void)
++{
++	static int releasedOnce = 0, held = 0;
++	if(!gpio_get_val(PA_13))
++	{
++		if(!releasedOnce)
++			ADDLOG_INFO(LOG_FEATURE_MAIN, "EarCam: button released after power-on; holding it ~3 s switches off");
++		releasedOnce = 1;
++		held = 0;
++		return;
++	}
++	if(!releasedOnce)
++		return;
++	held++;
++	ADDLOG_INFO(LOG_FEATURE_MAIN, "EarCam: button held %d s", held);
++	if(held >= 3)
++		EarCam_PowerOff("button held", 0);
++}
++
++static int EarCam_BatteryMv(int* rawOut)
++{
++	int sum = 0;
++	for(int i = 0; i < 5; i++)   // the stock firmware also averages five samples
++		sum += HAL_ADC_Read(EARCAM_BAT_PIN_INDEX);
++	int raw = sum / 5;
++	if(rawOut)
++		*rawOut = raw;
++	return raw * 5400 / 4096;
++}
++
++static void EarCam_Status(const char* when)
++{
++	int raw = 0;
++	int mv = EarCam_BatteryMv(&raw);
++	void EarCam_View_SetBattery(int mv);
++	EarCam_View_SetBattery(mv);
++	uint32 sysheap_freesize(struct sys_heap* heap);
++	int usb = EarCam_OnUsb();
++	ADDLOG_INFO(LOG_FEATURE_MAIN, "EarCam %s: battery %d mV (raw %d), %s, button PA13=%d, "
++		"latch PA3=%d, ring PC4=%d PC5=%d, blue PA0=%d, free heap %u", when, mv, raw,
++		usb ? "charging cable in (PA14=1)" : "on battery (PA14=0)", gpio_get_val(PA_13), gpio_get_val(PA_3),
++		gpio_get_val(PC_4), gpio_get_val(PC_5), gpio_get_val(PA_0), (unsigned)sysheap_freesize(&sram_heap));
++
++	// undervoltage while running: three low readings in a row (30 s), on battery only
++	static int lowChecks = 0;
++	if(usb || mv >= EARCAM_RUN_MIN_MV)
++	{
++		lowChecks = 0;
++		return;
++	}
++	lowChecks++;
++	ADDLOG_WARN(LOG_FEATURE_MAIN, "EarCam: battery low (%d mV < %d mV), check %d of %d before switching off",
++		mv, EARCAM_RUN_MIN_MV, lowChecks, EARCAM_RUN_LOW_CHECKS);
++	if(lowChecks >= EARCAM_RUN_LOW_CHECKS)
++	{
++		EarCam_BlinkBlue(3);
++		EarCam_PowerOff("battery low while running", 1);
++	}
++}
++
++// Undervoltage at power-on: on battery and below EARCAM_BOOT_MIN_MV the camera does not start Wi-Fi and
++// camera stream (which would break the voltage down), but blinks five times and switches off.
++static void EarCam_BootBatteryCheck(void)
++{
++	int raw = 0;
++	int mv = EarCam_BatteryMv(&raw);
++	int usb = EarCam_OnUsb();
++	ADDLOG_INFO(LOG_FEATURE_MAIN, "EarCam: battery at power-on %d mV (raw %d), %s; minimum without cable %d mV",
++		mv, raw, usb ? "charging cable in" : "on battery", EARCAM_BOOT_MIN_MV);
++	if(usb || mv >= EARCAM_BOOT_MIN_MV)
++		return;
++	ADDLOG_WARN(LOG_FEATURE_MAIN, "EarCam: battery too low to start (%d mV) - charge it, then switch on again", mv);
++	os_sleep_ms(100);   // let the log line out
++	EarCam_BlinkBlue(5);
++	EarCam_PowerOff("battery too low at power-on", 1);
++}
++#endif
++
+ static int32 main_loop(struct os_work* work)
+ {
+ 	os_run_work_delay(&main_wk, 1000);
+ 	Main_OnEverySecond();
++#if EARCAM_OTOSCOPE
++	static int seconds = 0;
++	void EarCam_View_EverySecond(void);
++	EarCam_ButtonCheck();
++	EarCam_View_EverySecond();
++	if(++seconds % 10 == 0)
++		EarCam_Status("status");
++#endif
+ 	return 0;
+ }
+ 
+ int main(void)
+ {
++#if EARCAM_OTOSCOPE
++	EarCam_PowerHold();   // first thing: until here the camera only runs while the button is held
++#endif
+ 	uint32 sysheap_freesize(struct sys_heap* heap);
+ 	os_printf("freemem:%d\r\n", sysheap_freesize(&sram_heap));
+ 	void* skb_pool_addr = (void*)os_malloc(10 * 1024);
+@@ -56,6 +244,15 @@ int main(void)
+ 	eloop_init();
+ 	os_task_create("eloop_run", user_eloop_run, NULL, OS_TASK_PRIORITY_NORMAL, 0, NULL, 2048);
+ 	Main_Init();
++#if EARCAM_OTOSCOPE
++	HAL_ADC_Init(EARCAM_BAT_PIN_INDEX);
++	EarCam_BootBatteryCheck();   // before Wi-Fi starts (about 5 s later): empty battery = do not start
++	void TXW_RegisterLmacDebugCommand();
++	TXW_RegisterLmacDebugCommand();
++	void EarCam_View_Start(void);
++	EarCam_View_Start();   // picture settings (channels 1-6) and g-sensor
++	EarCam_Status("boot");
++#endif
+ 	OS_WORK_INIT(&main_wk, main_loop, 0);
+ 	os_run_work_delay(&main_wk, 1000);
+ }
+diff --git a/src/hal/txw81x/hal_wifi_txw81x.c b/src/hal/txw81x/hal_wifi_txw81x.c
+index db7749c..118cd02 100644
+--- a/src/hal/txw81x/hal_wifi_txw81x.c
++++ b/src/hal/txw81x/hal_wifi_txw81x.c
+@@ -19,6 +19,44 @@ static int g_bOpenAccessPointMode = 0;
+ struct system_status sys_status;
+ extern u8_t netif_num;
+ 
++// EarCam: liblmac prints the Wi-Fi session keys (PTK and GTK, in hex) on every connect while its debug
++// level is 3 or more (lmac_bgn_set_key in liblmac.a, src_lmac_cfg.o, checks the byte at ops+0x94).
++// Keep it at 2 so the boot log can be shown and shared; "LmacDebug 3" raises it again for debugging.
++#include "../../cmnds/cmd_public.h"
++extern int32 lmac_bgn_set_dbg_level(void* ops, uint8 level);
++static void* g_lmacOps = NULL;
++static int g_lmacDbgLevel = 2;
++
++static void TXW_LmacReady(void* ops)
++{
++	g_lmacOps = ops;
++	lmac_bgn_set_dbg_level(ops, g_lmacDbgLevel);
++	os_printf("EarCam: liblmac debug level %d (from 3 on it prints the Wi-Fi session keys)\r\n", g_lmacDbgLevel);
++}
++
++static commandResult_t CMD_LmacDebug(const void* context, const char* cmd, const char* args, int cmdFlags)
++{
++	Tokenizer_TokenizeString(args, 0);
++	if(Tokenizer_GetArgsCount() >= 1)
++	{
++		g_lmacDbgLevel = Tokenizer_GetArgIntegerRange(0, 255, 0);
++		if(g_lmacOps)
++			lmac_bgn_set_dbg_level(g_lmacOps, g_lmacDbgLevel);
++	}
++	ADDLOG_INFO(LOG_FEATURE_GENERAL, "LmacDebug: liblmac debug level %d%s", g_lmacDbgLevel,
++		g_lmacDbgLevel >= 3 ? " - Wi-Fi session keys appear in the log!" : "");
++	return CMD_RES_OK;
++}
++
++void TXW_RegisterLmacDebugCommand()
++{
++	//cmddetail:{"name":"LmacDebug","args":"[level]",
++	//cmddetail:"descr":"EarCam: debug level of Taixin's liblmac (default 2). From 3 on it prints the Wi-Fi session keys.",
++	//cmddetail:"fn":"CMD_LmacDebug","file":"hal/txw81x/hal_wifi_txw81x.c","requires":"",
++	//cmddetail:"examples":"LmacDebug 3"}
++	CMD_RegisterCommand("LmacDebug", CMD_LmacDebug, NULL);
++}
++
+ const char* HAL_GetMyIPString()
+ {
+ 	ip_addr_t ip = lwip_netif_get_ip2("w0");
+@@ -306,6 +344,7 @@ void HAL_ConnectToWiFi(const char* oob_ssid, const char* connect_key, obkStaticI
+ 	lparam.rxbuf = (uint32_t)rxbuf;
+ 	lparam.rxbuf_size = 16 * 1024;
+ 	ops = lmac_bgn_init(&lparam);
++	TXW_LmacReady(ops);   // EarCam: no Wi-Fi keys in the log
+ #ifdef CONFIG_SLEEP
+ 	void* bgn_dsleep_init(void* ops);
+ 	bgn_dsleep_init(ops);
+@@ -387,6 +426,7 @@ int HAL_SetupWiFiOpenAccessPoint(const char* ssid)
+ 	lparam.rxbuf = (uint32_t)rxbuf;
+ 	lparam.rxbuf_size = 16 * 1024;
+ 	ops = lmac_bgn_init(&lparam);
++	TXW_LmacReady(ops);   // EarCam: no Wi-Fi keys in the log
+ #ifdef CONFIG_SLEEP
+ 	void* bgn_dsleep_init(void* ops);
+ 	bgn_dsleep_init(ops);
+diff --git a/src/logging/logging.c b/src/logging/logging.c
+index c82b6db..3a94125 100644
+--- a/src/logging/logging.c
++++ b/src/logging/logging.c
+@@ -43,7 +43,10 @@ int UART_PORT_INDEX = 0;
+ extern uint8_t g_StartupDelayOver;
+ 
+ 
+-int g_loglevel = LOG_INFO; // default to info
++#ifndef OBK_DEFAULT_LOGLEVEL
++#define OBK_DEFAULT_LOGLEVEL LOG_INFO   // EarCam: the platform makefile can raise it
++#endif
++int g_loglevel = OBK_DEFAULT_LOGLEVEL; // default to info
+ unsigned int logfeatures = (
+ 	(1 << 0) |
+ 	(1 << 1) |
+diff --git a/src/new_cfg.c b/src/new_cfg.c
+index 000724f..bce3abb 100644
+--- a/src/new_cfg.c
++++ b/src/new_cfg.c
+@@ -126,8 +126,15 @@ void CFG_SetDefaultConfig() {
+ 	memcpy(g_cfg.mac,mac,6);
+ 	strcpy(g_cfg.webappRoot, "https://openbekeniot.github.io/webapp/");
+ 	// Long unique device name, like OpenBK7231T_AABBCCDD
+-	snprintf(g_cfg.longDeviceName, sizeof(g_cfg.longDeviceName), DEVICENAME_PREFIX_FULL"_%02X%02X%02X%02X",mac[2],mac[3],mac[4],mac[5]);
+-	snprintf(g_cfg.shortDeviceName, sizeof(g_cfg.shortDeviceName), DEVICENAME_PREFIX_SHORT"%02X%02X%02X%02X",mac[2],mac[3],mac[4],mac[5]);
++	// EarCam: the platform makefile can give the device its own name (also the setup AP's SSID)
++#ifndef OBK_DEVICENAME_LONG
++#define OBK_DEVICENAME_LONG DEVICENAME_PREFIX_FULL
++#endif
++#ifndef OBK_DEVICENAME_SHORT
++#define OBK_DEVICENAME_SHORT DEVICENAME_PREFIX_SHORT
++#endif
++	snprintf(g_cfg.longDeviceName, sizeof(g_cfg.longDeviceName), OBK_DEVICENAME_LONG"_%02X%02X%02X%02X",mac[2],mac[3],mac[4],mac[5]);
++	snprintf(g_cfg.shortDeviceName, sizeof(g_cfg.shortDeviceName), OBK_DEVICENAME_SHORT"%02X%02X%02X%02X",mac[2],mac[3],mac[4],mac[5]);
+ 	strcpy_safe(g_cfg.mqtt_clientId, g_cfg.shortDeviceName, sizeof(g_cfg.mqtt_clientId));
+ 
+ 	// group topic will be unique for each platform, so it's easy
