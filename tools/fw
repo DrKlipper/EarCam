@@ -9,6 +9,7 @@
 # auf den Stand EFW_SDK_REF aus tools/versions.env, und spielt die Patches aus src/firmware/patches/ ein.
 # Dann baut es Taixins Beispielanwendung (project/main.c) mit unserer Anwendung aus src/firmware/main/ und
 # packt das Image wie Taixins makecode (tools/txw81x_pack.py).
+# Auf anderen Rechnern als Linux x86_64 (macOS) läuft das Ganze in einem Linux-Container (tools/linux).
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -21,17 +22,20 @@ NUR_SDK=0
 case "${1:-}" in
     "") ;;
     --sdk) NUR_SDK=1 ;;
-    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unbekannte Option: $1 (siehe tools/fw --help)" >&2; exit 2 ;;
 esac
+# Den C-SKY-GCC gibt es nur für Linux x86_64: Anderswo (macOS) läuft dieses Skript in einem Linux-Container
+if [ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]; then
+    exec "$ROOT/tools/linux" "$ROOT/tools/fw" "$@"
+fi
 for cmd in git make tar; do
     command -v "$cmd" >/dev/null 2>&1 || { echo "$cmd fehlt. Bitte zuerst ./setup.sh ausführen, es nennt die nötigen Pakete." >&2; exit 1; }
 done
 # Python (nur Standardbibliothek): das des Systems, sonst das von setup.sh
 PY="$(command -v python3 || ls "$ROOT"/.python/bin/python3 "$ROOT"/.idf/tools/python_env/idf*_env/bin/python 2>/dev/null | head -n 1 || true)"
 [ -n "$PY" ] || { echo "Python fehlt. Bitte zuerst ./setup.sh ausführen." >&2; exit 1; }
-# shellcheck disable=SC1091
-source <(grep -E '^[A-Z_]+=' "$ROOT/tools/versions.env")
+eval "$(grep -E '^[A-Z_]+=' "$ROOT/tools/versions.env")"
 
 if [ ! -d "$SDK/.git" ]; then
     mkdir -p "$ROOT/extern"
@@ -102,7 +106,7 @@ print('page: %d bytes, gzip %d bytes' % (len(raw), len(gz)))
 PY
 
 VERSION="${APP_VERSION:-efw-$(date +%Y%m%d-%H%M)}"
-make -C "$PROJ" EARCAM_APP_MK="$EFW/app.mk" EARCAM_GEN="$GEN" APP_VERSION="$VERSION" -j "$(nproc)"
+make -C "$PROJ" EARCAM_APP_MK="$EFW/app.mk" EARCAM_GEN="$GEN" APP_VERSION="$VERSION" -j "$(getconf _NPROCESSORS_ONLN)"
 # Der SDK-Build legt die Objektdateien neben den Quelltext; dort sollen sie nicht liegen bleiben
 rm -f "$EFW"/main/*.o "$EFW"/main/*.d
 
@@ -138,7 +142,7 @@ PACK="$ROOT/tools/txw81x_pack.py"
 
 # Das Image darf nicht in den Einstellungsbereich von OpenBeken (0x0EF000) hineinwachsen; der Packer prüft
 # nur die Flash-Größe. Grenze mit Luft: 0x0A0000 = 640 KB.
-SIZE=$(stat -c %s "$PROJ/APP.bin")
+SIZE=$(wc -c < "$PROJ/APP.bin" | tr -d ' ')
 if [ "$SIZE" -gt $((0xA0000)) ]; then
     echo "APP.bin ist $SIZE Byte groß, mehr als 0xA0000: nicht flashen, erst verkleinern." >&2
     exit 1

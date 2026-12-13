@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# EarCam: den seriellen Port des ESP32-C3 (Programmieradapter) ausgeben; nichts, wenn keiner steckt.
+#
+#   tools/c3port
+#
+# Linux: /dev/serial/by-id/usb-Espressif* (bleibt gleich, egal ob ttyACM0 oder ttyACM1)
+# macOS: /dev/cu.usbmodem* (der C3 meldet sich über seine USB-Serial-JTAG-Schnittstelle so)
+# Hängen mehrere Geräte dran, gilt das erste; einen anderen Port gibt man den Skripten mit TXW_PORT bzw.
+# ESPPORT vor.
+set -euo pipefail
+
+case "$(uname -s)" in
+    Darwin) ls /dev/cu.usbmodem* 2>/dev/null | head -n 1 || true ;;
+    *) ls /dev/serial/by-id/usb-Espressif* 2>/dev/null | head -n 1 || true ;;
+esac

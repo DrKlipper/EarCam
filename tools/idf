@@ -41,11 +41,10 @@ if [ "$rc" != 0 ]; then
 fi
 
 # Ohne -p den C3 SuperMini über seine USB-Kennung suchen
-args=("$@")
 if [ -z "${ESPPORT:-}" ]; then
-    port="$(ls /dev/serial/by-id/usb-Espressif* 2>/dev/null | head -n 1 || true)"
+    port="$("$ROOT/tools/c3port")"
     [ -n "$port" ] && export ESPPORT="$port"
 fi
 
 cd "$ROOT/src/programmer"
-exec idf.py -B "$ROOT/build/programmer" "${args[@]}"
+exec idf.py -B "$ROOT/build/programmer" "$@"

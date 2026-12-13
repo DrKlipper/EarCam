@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# EarCam: einen Befehl in einem Linux-amd64-Container ausführen. Der C-SKY-GCC der Kamera-Firmware läuft nur
+# unter Linux x86_64; auf anderen Rechnern (macOS, auch Apple Silicon) gehen tools/fw und tools/obk von
+# selbst hier durch.
+#
+#   tools/linux tools/fw        Kamera-Firmware bauen (dasselbe wie tools/fw)
+#   tools/linux bash            eine Shell im Container
+#
+# Braucht einen laufenden Docker-Dienst: OrbStack, Docker Desktop oder Colima. Auf Apple Silicon übersetzt
+# Rosetta die x86-Programme (bei OrbStack und Docker Desktop voreingestellt, Colima mit --vz-rosetta starten).
+# Der Projektordner erscheint im Container unter demselben Pfad. Das Image (Debian mit git, make, python3)
+# baut der erste Aufruf; es heißt earcam-linux, die Grundlage steht in tools/versions.env (LINUX_IMAGE_BASE).
+# Wieder entfernen: docker image rm $(docker image ls -q earcam-linux)
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ $# -eq 0 ] || [ "$1" = -h ] || [ "$1" = --help ]; then
+    sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'
+    exit 2
+fi
+eval "$(grep -E '^[A-Z_]+=' "$ROOT/tools/versions.env")"
+
+if ! command -v docker >/dev/null 2>&1; then
+    echo "Für den C-SKY-Compiler braucht es hier einen Linux-Container, aber docker fehlt." >&2
+    echo "Zum Beispiel OrbStack installieren und einmal starten:  brew install --cask orbstack" >&2
+    exit 1
+fi
+if ! docker info >/dev/null 2>&1; then
+    echo "docker ist da, aber kein Docker-Dienst läuft. OrbStack oder Docker Desktop starten (Colima: colima start)." >&2
+    exit 1
+fi
+
+DOCKERFILE="FROM $LINUX_IMAGE_BASE
+RUN apt-get update \\
+ && apt-get install -y --no-install-recommends ca-certificates git make python3 \\
+ && rm -rf /var/lib/apt/lists/* \\
+ && git config --system safe.directory '*'
+ENV EARCAM_LINUX=1"
+sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum; else shasum -a 256; fi; }
+TAG="earcam-linux:$(printf '%s' "$DOCKERFILE" | sha256 | cut -c1-12)"
+if ! docker image inspect "$TAG" >/dev/null 2>&1; then
+    echo "Linux-Image $TAG bauen (einmalig, rund 150 MB) ..." >&2
+    printf '%s\n' "$DOCKERFILE" | docker build --platform linux/amd64 -t "$TAG" - >&2
+fi
+
+# Im Projektordner bleibt das Arbeitsverzeichnis, wo es ist; von außerhalb geht es in den Projektordner
+case "$PWD" in
+    "$ROOT"|"$ROOT"/*) WD="$PWD" ;;
+    *) WD="$ROOT" ;;
+esac
+FLAGS=(--rm --init --platform linux/amd64 -v "$ROOT:$ROOT" -w "$WD" -e APP_VERSION -e TERM)
+[ -t 0 ] && FLAGS+=(-i)
+[ -t 0 ] && [ -t 1 ] && FLAGS+=(-t)
+exec docker run "${FLAGS[@]}" "$TAG" "$@"

@@ -12,8 +12,11 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OBK="$ROOT/extern/OpenBK7231T_App"
 SUB="$OBK/sdk/OpenTXW81X"
-# shellcheck disable=SC1091
-source <(grep -E '^[A-Z_]+=' "$ROOT/tools/versions.env")
+# Den C-SKY-GCC gibt es nur für Linux x86_64: Anderswo (macOS) läuft dieses Skript in einem Linux-Container
+if [ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]; then
+    exec "$ROOT/tools/linux" "$ROOT/tools/obk" "$@"
+fi
+eval "$(grep -E '^[A-Z_]+=' "$ROOT/tools/versions.env")"
 
 if [ ! -d "$OBK/.git" ]; then
     mkdir -p "$OBK"

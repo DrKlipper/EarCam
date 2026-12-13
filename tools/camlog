@@ -7,7 +7,7 @@
 # Durchreichen im Programmer nicht ein (!log 1, das tools/caplog am Ende wieder ausschaltet), und es kann
 # beim Öffnen des Ports über DTR/RTS den C3 in seinen Download-Modus werfen.
 # Der C3 hat nur eine serielle USB-Schnittstelle: camlog und tools/txw gehen nicht gleichzeitig.
-# Anderer Port: TXW_PORT=/dev/ttyACMx tools/camlog
+# Anderer Port: TXW_PORT=/dev/ttyACM1 tools/camlog (macOS: /dev/cu.usbmodem…)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
