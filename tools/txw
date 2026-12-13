@@ -8,7 +8,7 @@
 # T-Heads DebugServer). Dafür muss die Ein/Aus-Taste der Kamera die ganze Zeit gedrückt bleiben,
 # sonst geht sie aus. Danach steht die Kamera, bis sie aus- und wieder eingeschaltet wird.
 #
-# Den C3 sucht das Skript über seine USB-Kennung; anderer Port: TXW_PORT=/dev/ttyACMx tools/txw id
+# Den C3 sucht tools/c3port; anderer Port: TXW_PORT=/dev/ttyACM1 tools/txw id (macOS: /dev/cu.usbmodem…)
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -17,9 +17,9 @@ if [ -z "$PY" ]; then
     echo "Python-Umgebung fehlt. Bitte zuerst ./setup.sh ausführen." >&2
     exit 1
 fi
-PORT="${TXW_PORT:-$(ls /dev/serial/by-id/usb-Espressif* 2>/dev/null | head -n 1 || true)}"
+PORT="${TXW_PORT:-$("$ROOT/tools/c3port")}"
 if [ -z "$PORT" ]; then
-    echo "Kein ESP32-C3 gefunden. USB anstecken oder TXW_PORT=/dev/ttyACMx setzen." >&2
+    echo "Kein ESP32-C3 gefunden. USB anstecken oder den Port vorgeben: TXW_PORT=/dev/ttyACM0 (Linux), TXW_PORT=/dev/cu.usbmodem… (macOS)" >&2
     exit 1
 fi
 exec "$PY" "$ROOT/tools/txwprog.py" --port "$PORT" --wdt-off --taixin-init "$@"

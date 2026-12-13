@@ -59,10 +59,18 @@ Alles Weitere entsteht erst beim Einrichten und Bauen, Git ignoriert es:
 
 ## Nachbauen
 
-Voraussetzung ist Linux auf x86_64 mit git, curl, make und tar. Fehlt davon etwas, nennt `setup.sh`
-den Installationsbefehl und fragt, bevor es ihn ausführt. Alles andere landet im Projektordner, auch
-ein eigenes Python, falls auf dem Rechner keins zwischen 3.10 und 3.14 ist. Danach belegt der Ordner
-rund 5 GB, das meiste davon ist der Compiler für den ESP32-C3.
+Voraussetzung ist Linux auf x86_64 oder macOS (auch Apple Silicon), jeweils mit git, curl, make und
+tar. Fehlt davon etwas, nennt `setup.sh` den Installationsbefehl und fragt unter Linux, bevor es ihn
+ausführt; unter macOS kommen die Programme mit `xcode-select --install`. Alles andere landet im
+Projektordner, auch ein eigenes Python, falls auf dem Rechner keins zwischen 3.10 und 3.14 ist. Danach
+belegt der Ordner rund 5 GB, das meiste davon ist der Compiler für den ESP32-C3.
+
+**macOS:** Den C-SKY-Compiler der Kamera-Firmware gibt es nur für Linux x86_64. `tools/fw` baut deshalb
+unter macOS von selbst in einem Linux-amd64-Container (`tools/linux`), auf Apple Silicon übersetzt
+Rosetta. Dafür muss ein Docker-Dienst laufen, am einfachsten OrbStack (`brew install --cask orbstack`,
+einmal starten); Docker Desktop oder Colima gehen auch. Alles, was mit dem Adapter am USB spricht, läuft
+direkt auf dem Mac; den C3 findet `tools/c3port` als `/dev/cu.usbmodem…`. Nur das Gehäuse lässt sich
+nicht ändern, SolidCraft gibt es bloß für Linux. Die Druckdateien liegen aber fertig in `cad/druck/`.
 
 ```bash
 ./setup.sh                                  # holt ESP-IDF, Taixin-SDK und Compiler, baut die Programmer-Firmware
@@ -73,7 +81,8 @@ tools/fw                                    # Kamera-Firmware bauen, Ergebnis in
 ```
 
 `./clean.sh` löscht alles wieder, was nicht aus dem Repository kommt, also alles Geholte und Gebaute;
-`lokal/` bleibt stehen. Vorher zeigt es an, was wegkommt, und fragt nach.
+`lokal/` bleibt stehen. Vorher zeigt es an, was wegkommt, und fragt nach. Das Docker-Image von
+`tools/linux` bleibt dabei liegen; wer es loswerden will: `docker image rm $(docker image ls -q earcam-linux)`.
 
 `tools/fw` nennt am Ende den Befehl zum Flashen. Den Treiber für den Bildsensor erzeugt
 `tools/gen_bf20a6.py` aus der eigenen Sicherung der Original-Firmware; er steckt bereits im Patch.

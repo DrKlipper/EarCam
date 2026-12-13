@@ -28,8 +28,10 @@ esac
 KANDIDATEN=()
 NEU=()
 if command -v git >/dev/null 2>&1 && [ "$(git rev-parse --show-toplevel 2>/dev/null || true)" = "$ROOT" ]; then
-    mapfile -d '' -t KANDIDATEN < <(git ls-files -z --others --ignored --exclude-standard --directory)
-    mapfile -d '' -t NEU < <(git ls-files -z --others --exclude-standard --directory)
+    # Zeilenweise statt mit mapfile: Das fehlt der Bash 3.2 von macOS
+    while IFS= read -r -d '' p; do KANDIDATEN+=("$p"); done \
+        < <(git ls-files -z --others --ignored --exclude-standard --directory)
+    while IFS= read -r -d '' p; do NEU+=("$p"); done < <(git ls-files -z --others --exclude-standard --directory)
 else
     for p in .idf .python .solidcraft extern build src/programmer/sdkconfig src/programmer/sdkconfig.old \
              src/programmer/managed_components src/programmer/build; do
@@ -39,7 +41,7 @@ fi
 
 # lokal/ bleibt, was auch immer in der Liste steht. Dazu ein Netz gegen Pfade, die aus dem Ordner zeigen.
 WEG=()
-for p in "${KANDIDATEN[@]}"; do
+for p in ${KANDIDATEN[@]+"${KANDIDATEN[@]}"}; do
     p="${p%/}"
     case "$p" in
         ""|.|..|/*|../*|*/../*|*/..) echo "Übersprungen, unerwarteter Pfad: $p" >&2; continue ;;
@@ -60,7 +62,7 @@ for p in "${WEG[@]}"; do
 done
 echo "Bleibt:"
 [ -d lokal ] && printf '  %6s  %s\n' "$(du -sh lokal 2>/dev/null | cut -f1)" "lokal/"
-for p in "${NEU[@]}"; do
+for p in ${NEU[@]+"${NEU[@]}"}; do
     printf '  %6s  %s  (neu, noch nicht in Git)\n' "$(du -sh -- "$p" 2>/dev/null | cut -f1)" "$p"
 done
 echo "          und alles, was im Repository liegt"

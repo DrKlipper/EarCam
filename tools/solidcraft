@@ -14,6 +14,11 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [ "$(uname -s)" != Linux ]; then
+    echo "SolidCraft läuft hier nur als Linux-AppImage, auf diesem Rechner ($(uname -s)) nicht." >&2
+    echo "Die Druckdateien liegen fertig in cad/druck/; zum Ändern des Gehäuses braucht es Linux." >&2
+    exit 1
+fi
 DIR="$ROOT/.solidcraft"
 APP="$DIR/app"
 CLI="$APP/usr/bin/solidcraft-cli"

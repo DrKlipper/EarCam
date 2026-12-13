@@ -8,7 +8,13 @@ Platzhalter: `<IP>` ist die Adresse der Kamera im Heimnetz, `<Version>` der Name
 
 ## Vorab: einmal einrichten
 
-Linux auf x86_64 mit git, curl, make und tar. Alle Befehle laufen im Projektordner.
+Linux auf x86_64 oder macOS, jeweils mit git, curl, make und tar. Alle Befehle laufen im Projektordner.
+Unter macOS zusätzlich ein Docker-Dienst für den Firmware-Build, am einfachsten OrbStack:
+
+```bash
+xcode-select --install              # nur macOS: git, make und Co., falls noch nicht da
+brew install --cask orbstack        # nur macOS: danach OrbStack einmal starten
+```
 
 ```bash
 ./setup.sh
@@ -19,11 +25,16 @@ und baut die Firmware für den Adapter. Python nimmt das Skript vom Rechner (3.1
 eigenes in den Projektordner. Im System wird nichts installiert; fehlt eins der vier Programme oben, nennt
 das Skript den Befehl dafür und fragt vorher.
 
+Unter macOS läuft der C-SKY-Compiler, den es nur für Linux x86_64 gibt, in einem Linux-Container:
+`tools/fw` wechselt von selbst über `tools/linux` hinein, auf Apple Silicon übersetzt Rosetta. Alles
+andere, vor allem das Flashen über USB, läuft direkt auf dem Mac. Fehlt beim Einrichten noch Docker,
+lässt `setup.sh` nur das SDK aus; nach dem Installieren `./setup.sh` einfach noch einmal.
+
 ```bash
 sudo usermod -aG dialout "$USER"
 ```
 
-Nur nötig, wenn `setup.sh` am Ende darauf hinweist. Danach ab- und wieder anmelden.
+Nur unter Linux und nur nötig, wenn `setup.sh` am Ende darauf hinweist. Danach ab- und wieder anmelden.
 
 Drei Regeln für alles Weitere:
 
@@ -86,7 +97,7 @@ CLK und TMS sind kein normales JTAG oder SWD, sondern das Zweidraht-Protokoll vo
 - Das Projekt txw81x-jtag2-esp32c3 hat das Protokoll schon für den C3 neu geschrieben.
 - Eigene Arbeit: Portierung von Arduino auf ESP-IDF, alles im Projektordner.
 - Grenze des C3: nur eine USB-Schnittstelle, Log und Programmer teilen sich den Port.
-- Linux-Falle: Beim Öffnen des Ports springt der C3 in den Download-Modus.
+- Linux-Falle: Beim Öffnen des Ports springt der C3 in den Download-Modus (macOS genauso).
 
 **So geht's**
 
@@ -111,9 +122,13 @@ Antwortet der C3 gar nicht, steckt er im Download-Modus. USB ab- und anstecken h
 .idf/tools/python_env/idf*_env/bin/python -m esptool --chip esp32c3 --after watchdog-reset chip-id
 ```
 
-Hintergrund: Linux hebt beim Öffnen des Ports die Leitungen DTR und RTS an. Nimmt ein Programm sie
-in der falschen Reihenfolge zurück, deutet der C3 das als Befehl zum Flashen. Die Werkzeuge in
-`tools/` nehmen deshalb erst RTS zurück, dann DTR.
+Hintergrund: Linux und macOS heben beim Öffnen des Ports die Leitungen DTR und RTS an. Nimmt ein
+Programm sie in der falschen Reihenfolge zurück, deutet der C3 das als Befehl zum Flashen. Die Werkzeuge
+in `tools/` nehmen deshalb erst RTS zurück, dann DTR.
+
+Den Port sucht `tools/c3port`: unter Linux `/dev/serial/by-id/usb-Espressif*`, unter macOS
+`/dev/cu.usbmodem*`. Hängt noch ein anderes Gerät dran, den Port vorgeben, etwa
+`TXW_PORT=/dev/cu.usbmodem1101 tools/txw id` (bei `tools/idf` heißt die Variable `ESPPORT`).
 
 ## 4. Erster Kontakt und Backup
 
@@ -452,6 +467,7 @@ tools/cad
 
 SolidCraft einrichten: Das AppImage selbst laden und nach `~/Applications/solidcraft-linux-x86_64.appimage`
 legen, oder den Ort mit `SOLIDCRAFT_APPIMAGE=…` vorgeben. Der erste Aufruf entpackt es nach `.solidcraft/`.
+Das geht nur unter Linux; unter macOS bleiben die fertigen Druckdateien in `cad/druck/`.
 
 So sieht ein Befehlsskript aus, ein Klotz mit Loch als `test.json`:
 

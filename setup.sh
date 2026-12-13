@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# EarCam: alles einrichten, was man zum Nachbauen braucht (Linux, x86_64)
+# EarCam: alles einrichten, was man zum Nachbauen braucht (Linux x86_64 oder macOS)
 #
 # Holt und baut, was nicht im Repository liegt, und legt es nur in diesem Ordner ab:
 #   .python/   ein eigenes Python, falls auf dem Rechner kein passendes ist
@@ -8,6 +8,8 @@
 #   build/     die fertig gebaute Programmer-Firmware für den ESP32-C3
 # Fehlen Systempakete (git, curl, make, tar), fragt das Skript, bevor es sie installiert. Es darf beliebig
 # oft laufen; was schon da ist, bleibt. Versionen stehen in tools/versions.env.
+# Unter macOS läuft der C-SKY-GCC in einem Linux-Container (tools/linux): Dafür braucht es OrbStack,
+# Docker Desktop oder Colima. Fehlt das, richtet das Setup alles andere ein und lässt nur das SDK aus.
 #
 #   ./setup.sh
 set -euo pipefail
@@ -19,7 +21,7 @@ cd "$ROOT"
 
 case "${1:-}" in
     "") ;;
-    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) echo "Unbekannte Option: $1 (siehe ./setup.sh --help)" >&2; exit 2 ;;
 esac
 
@@ -29,20 +31,48 @@ fail() { printf '\nFEHLER: %s\n' "$*" >&2; exit 1; }
 case "$ROOT" in
     *" "*) fail "Der Projektpfad enthält Leerzeichen, damit kommt ESP-IDF nicht zurecht: $ROOT" ;;
 esac
-[ "$(uname -s)" = Linux ] && [ "$(uname -m)" = x86_64 ] \
-    || fail "Dieses Setup läuft nur unter Linux auf x86_64: Den C-SKY-Compiler für die Kamera-Firmware gibt es nur dafür."
+OS="$(uname -s)"
+case "$OS-$(uname -m)" in
+    Linux-x86_64) PLATTFORM=LINUX_X86_64 ;;
+    Darwin-arm64) PLATTFORM=DARWIN_ARM64 ;;
+    Darwin-*) PLATTFORM="" ;;  # Intel-Mac: geht auch, nur ohne eigenes Python
+    *) fail "Dieses Setup läuft unter Linux auf x86_64 und unter macOS, nicht auf $OS $(uname -m)." ;;
+esac
+
+# Prüfsumme einer Datei prüfen: sha256_ok DATEI SUMME. Selbst verglichen statt mit "sha256sum -c", weil
+# das sha256sum von macOS die Prüfliste nicht von der Standardeingabe liest; ohne sha256sum hilft shasum.
+sha256_ok() {
+    local ist
+    if command -v sha256sum >/dev/null 2>&1; then
+        ist="$(sha256sum "$1" | cut -d' ' -f1)"
+    else
+        ist="$(shasum -a 256 "$1" | cut -d' ' -f1)"
+    fi
+    [ "$ist" = "$2" ]
+}
 
 # --- Systempakete ----------------------------------------------------------------------------
 # Das Einzige, was nicht in den Projektordner passt. Installiert wird nur nach Rückfrage.
 step "Systempakete prüfen (git, curl, make, tar)"
 FEHLT=()
-for cmd in git curl make tar sha256sum; do
+NOETIG="git curl make tar"
+[ "$OS" = Linux ] && NOETIG="$NOETIG sha256sum"
+for cmd in $NOETIG; do
     command -v "$cmd" >/dev/null 2>&1 || FEHLT+=("$cmd")
 done
+# Unter macOS zeigen git und make auch ohne Xcode-Kommandozeilenwerkzeuge auf Platzhalter, die nur ein
+# Installationsfenster öffnen. Ob sie wirklich da sind, sagt xcode-select.
+if [ "$OS" = Darwin ] && ! xcode-select -p >/dev/null 2>&1; then
+    FEHLT+=(Xcode-Kommandozeilenwerkzeuge)
+fi
 if [ "${#FEHLT[@]}" -gt 0 ]; then
     PAKETE="${FEHLT[*]/sha256sum/coreutils}"
     echo "    Es fehlt: ${FEHLT[*]}"
-    if command -v apt-get >/dev/null 2>&1; then
+    if [ "$OS" = Darwin ]; then
+        fail "git, make und Co. bringen unter macOS die Kommandozeilenwerkzeuge von Xcode mit. Installieren mit
+       xcode-select --install
+und danach das Setup neu starten."
+    elif command -v apt-get >/dev/null 2>&1; then
         BEFEHL="sudo apt-get install -y $PAKETE"
     elif command -v dnf >/dev/null 2>&1; then
         BEFEHL="sudo dnf install -y $PAKETE"
@@ -88,13 +118,19 @@ for cand in "${PYTHON:-}" "$ROOT/.python/bin/python3" python3 python3.14 python3
     if "$cand" -c "$PYCHECK" 2>/dev/null; then PY="$(command -v "$cand")"; break; fi
 done
 if [ -z "$PY" ]; then
+    PY_URL=""
+    PY_SHA256=""
+    if [ -n "$PLATTFORM" ]; then
+        eval "PY_URL=\"\${PYTHON_STANDALONE_URL_$PLATTFORM:-}\" PY_SHA256=\"\${PYTHON_STANDALONE_SHA256_$PLATTFORM:-}\""
+    fi
+    [ -n "$PY_URL" ] || fail "Kein Python zwischen $PYTHON_MIN und $PYTHON_MAX gefunden. Bitte eins installieren (z. B. brew install python@3.13) und das Setup neu starten."
     echo "    keins gefunden, lade ein eigenständiges Python nach .python/ (rund 30 MB)"
     TMP="$ROOT/.python.part"
     rm -rf "$TMP" "$ROOT/.python"
     mkdir -p "$TMP"
-    curl -fL --progress-bar -o "$TMP/python.tar.gz" "$PYTHON_STANDALONE_URL"
-    echo "$PYTHON_STANDALONE_SHA256  $TMP/python.tar.gz" | sha256sum -c --status \
-        || { rm -rf "$TMP"; fail "Prüfsumme des Python-Pakets stimmt nicht: $PYTHON_STANDALONE_URL"; }
+    curl -fL --progress-bar -o "$TMP/python.tar.gz" "$PY_URL"
+    sha256_ok "$TMP/python.tar.gz" "$PY_SHA256" \
+        || { rm -rf "$TMP"; fail "Prüfsumme des Python-Pakets stimmt nicht: $PY_URL"; }
     tar -xzf "$TMP/python.tar.gz" -C "$TMP"
     mv "$TMP/python" "$ROOT/.python"
     rm -rf "$TMP"
@@ -152,7 +188,7 @@ rm -rf "$IDF_TOOLS_PATH/dist" "$ROOT/.idf/cache/pip"
 step "Programmer-Firmware für den ESP32-C3 bauen"
 mkdir -p "$ROOT/build"
 if "$ROOT/tools/idf" build > "$ROOT/build/programmer-build.log" 2>&1; then
-    echo "    build/programmer/txw-prog.bin ($(stat -c %s "$ROOT/build/programmer/txw-prog.bin") Byte)"
+    echo "    build/programmer/txw-prog.bin ($(wc -c < "$ROOT/build/programmer/txw-prog.bin" | tr -d ' ') Byte)"
 else
     tail -n 40 "$ROOT/build/programmer-build.log" >&2
     fail "Die Programmer-Firmware ließ sich nicht bauen, das ganze Protokoll steht in build/programmer-build.log."
@@ -161,10 +197,10 @@ fi
 # --- Flash-Algorithmus -----------------------------------------------------------------------
 ALGO="$ROOT/extern/flashalgo/txw81x_algo.elf"
 step "Taixin-Flash-Algorithmus"
-if [ ! -f "$ALGO" ] || ! echo "$FLASHALGO_SHA256  $ALGO" | sha256sum -c --status; then
+if [ ! -f "$ALGO" ] || ! sha256_ok "$ALGO" "$FLASHALGO_SHA256"; then
     mkdir -p "$(dirname "$ALGO")"
     curl -fsSL -o "$ALGO.part" "$FLASHALGO_URL"
-    echo "$FLASHALGO_SHA256  $ALGO.part" | sha256sum -c --status \
+    sha256_ok "$ALGO.part" "$FLASHALGO_SHA256" \
         || { rm -f "$ALGO.part"; fail "Prüfsumme des Flash-Algorithmus stimmt nicht: $FLASHALGO_URL"; }
     mv "$ALGO.part" "$ALGO"
 fi
@@ -172,14 +208,30 @@ echo "    ${ALGO#"$ROOT"/} (Prüfsumme ok)"
 
 # --- Kamera-Firmware: Taixin-SDK mit C-SKY-GCC -----------------------------------------------
 # tools/fw --sdk holt das SDK, packt den Compiler aus und spielt unseren Patch ein, baut aber nicht.
+# Außer unter Linux x86_64 geschieht das in einem Linux-Container (tools/linux), dafür muss Docker laufen.
 step "Taixin-SDK OpenTXW81X mit C-SKY-GCC (${EFW_SDK_REF:0:7}) für die Kamera-Firmware"
-"$ROOT/tools/fw" --sdk | sed 's/^/    /'
+SDK_FEHLT=""
+if [ "$PLATTFORM" != LINUX_X86_64 ] && ! command -v docker >/dev/null 2>&1; then
+    SDK_FEHLT="docker fehlt"
+elif [ "$PLATTFORM" != LINUX_X86_64 ] && ! docker info >/dev/null 2>&1; then
+    SDK_FEHLT="docker ist da, aber kein Docker-Dienst läuft"
+fi
+if [ -z "$SDK_FEHLT" ]; then
+    [ "$PLATTFORM" = LINUX_X86_64 ] || echo "    im Linux-Container (tools/linux)"
+    "$ROOT/tools/fw" --sdk 2>&1 | sed 's/^/    /'
+else
+    echo "    übersprungen: $SDK_FEHLT. Den C-SKY-GCC gibt es nur für Linux x86_64, hier läuft er in einem"
+    echo "    Linux-Container. OrbStack installieren und starten (brew install --cask orbstack), dann ./setup.sh"
+    echo "    noch einmal; alles andere ist dann schon da."
+fi
 
 # --- SolidCraft: 3D-CAD für das Gehäuse ------------------------------------------------------
 # Nur nötig, wenn man das Gehäuse ändern will; die Druckdateien liegen fertig in cad/druck/.
 # Das AppImage lädt man selbst; tools/solidcraft entpackt es nach .solidcraft/app (kein FUSE nötig).
 step "SolidCraft für das Gehäuse (nur zum Ändern nötig)"
-if sc="$("$ROOT/tools/solidcraft" --version 2>&1)"; then
+if [ "$OS" != Linux ]; then
+    echo "    übersprungen: SolidCraft gibt es nur als Linux-AppImage. Die Druckdateien liegen fertig in cad/druck/."
+elif sc="$("$ROOT/tools/solidcraft" --version 2>&1)"; then
     echo "    $(echo "$sc" | tail -n 1), entpackt in .solidcraft/app"
 else
     echo "    übersprungen: $(echo "$sc" | head -n 1)"
@@ -187,13 +239,17 @@ else
 fi
 
 # --- Fertig ----------------------------------------------------------------------------------
-step "Fertig. Belegt: .idf $(du -sh "$ROOT/.idf" | cut -f1), extern $(du -sh "$ROOT/extern" | cut -f1)"
+step "Fertig. Belegt: .idf $(du -sh "$ROOT/.idf" | cut -f1), extern $(du -sh "$ROOT/extern" 2>/dev/null | cut -f1)"
 echo "    Programmer auf den C3 flashen:   tools/idf flash"
 echo "    Kamera ansprechen:               tools/txw id"
 echo "    Original-Firmware sichern:       tools/txw dump lokal/dumps/stock1.bin"
-echo "    Kamera-Firmware bauen:           tools/fw"
-echo "    Gehäuse neu rechnen:             tools/cad (Maße in cad/gehaeuse.py)"
-if ! id -nG | tr ' ' '\n' | grep -qx dialout; then
+if [ -z "$SDK_FEHLT" ]; then
+    echo "    Kamera-Firmware bauen:           tools/fw"
+else
+    echo "    Kamera-Firmware bauen:           erst Docker einrichten und ./setup.sh noch einmal (siehe oben)"
+fi
+[ "$OS" = Linux ] && echo "    Gehäuse neu rechnen:             tools/cad (Maße in cad/gehaeuse.py)"
+if [ "$OS" = Linux ] && ! id -nG | tr ' ' '\n' | grep -qx dialout; then
     echo
     echo "    Hinweis: Zum Flashen braucht dein Benutzer Zugriff auf die serielle Schnittstelle:"
     echo "             sudo usermod -aG dialout \"\$USER\"   (danach ab- und wieder anmelden)"
